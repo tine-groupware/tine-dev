@@ -78,6 +78,17 @@ class DockerUpCommand extends DockerCommand
             $this->ensureIconSet($io);
         }
 
+        // The monitor container needs the locally built image; build it if missing
+        // so `up` doesn't fail with a confusing registry pull error.
+        if ($this->active('monitor') && !DockerBuildMonitorCommand::imageExists()) {
+            $io->infoWithTime('Monitor image ' . DockerBuildMonitorCommand::MONITOR_IMAGE . ' not found, building it ...');
+            passthru('./console docker:buildmonitor', $buildResultCode);
+            if (0 !== $buildResultCode) {
+                $io->error("docker:buildmonitor failed with code $buildResultCode, not starting containers");
+                return $buildResultCode;
+            }
+        }
+
         if (!empty($inputContainer)) {
             $this->updateConfig($io, ['composeFiles' => $inputContainer]);
         }
