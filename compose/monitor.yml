@@ -1,0 +1,18 @@
+services:
+  monitor:
+    image: tine-dev-monitor:local
+    depends_on: [web]
+    networks: [external_network, internal_network]
+    volumes:
+      # rw: result.json + screenshots. Sub paths of the tine checkout must be mounted via the
+      # tine20-src volume (bind mounts are rejected by assertSafeMounts, see compose/src-volumes.yml)
+      - type: volume
+        source: tine20-src
+        target: /usr/share/tests
+        volume: { nocopy: true, subpath: tests }
+    working_dir: /usr/share/tests/e2etests
+    environment:
+      PUPPETEER_CACHE_DIR: /opt/puppeteer
+    command: node src/monitor/server.mjs
+    user: "1000:1000"
+    stop_grace_period: 1s

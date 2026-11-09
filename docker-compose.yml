@@ -23,8 +23,12 @@ services:
       - ./configs/traefik/:/etc/traefik/:ro
       - /var/run/docker.sock:/var/run/docker.sock:ro
     networks:
-      - external_network
-      - internal_network
+      external_network:
+        aliases:
+          - tine.${DOMAIN_SUFFIX:-local.tine-dev.de}
+      internal_network:
+        aliases:
+          - tine.${DOMAIN_SUFFIX:-local.tine-dev.de}
     labels:
       - "traefik.enable=true"
       - "traefik.http.routers.traefik.rule=Host(`traefik.${DOMAIN_SUFFIX:-local.tine-dev.de}`)"
