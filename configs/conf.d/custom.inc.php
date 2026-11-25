@@ -43,4 +43,10 @@ return [
             'featureYearView' => true,
         ],
     ],
+
+    'externalMonitoring' => [
+        'monitoringEnabled' => false,
+        'serverUrl' => 'http://monitor:3000',
+        'requestTimeout' => 180,
+    ],
 ];

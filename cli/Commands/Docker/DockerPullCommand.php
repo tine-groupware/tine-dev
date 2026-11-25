@@ -37,8 +37,9 @@ class DockerPullCommand extends DockerCommand
 
         $cmd = $this->getComposeString() . ' pull';
 
-        // The monitor image is built locally (docker:buildmonitor) and exists in no registry,
-        // so it must be excluded from the pull.
+        // The monitor image is CI-built (dockerfiles/monitor-dev), but the ghcr package does not
+        // exist yet: until the first CI build has pushed it, pulling it would fail.
+        // TODO: remove this exclusion once ghcr.io/tine-groupware/tine-dev/monitor-dev is available.
         if ($this->active('monitor')) {
             $rawServices = trim((string)shell_exec($this->getComposeString() . ' config --services 2>/dev/null'));
             $services = array_filter(array_map('trim', explode("\n", $rawServices)));
