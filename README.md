@@ -633,13 +633,9 @@ Util docker images for docker dev and tine ci are build from this repo.
 
 There image specification should life in `./dockerfiles/<image name>`
 
-Exception: `dockerfiles/monitor` is not built by the ci. The monitor image
-(`tine-dev-monitor:local`) is built locally by `./console docker:buildmonitor`
-(`docker:up` builds it automatically on first use) and is never pushed to a
-registry. Reason: its build context is the tine20 checkout — the Chrome
-version baked into the image is pinned by `tine20/tests/e2etests/package-lock.json`,
-which the ci of this repo does not have. Rebuild it after upgrading/downgrading
-puppeteer in the tine20 checkout.
+Exception: `monitor` and `monitor-dev` are built by the job `monitor_image` (see `.gitlab-ci.yml`) from the
+`tests/` dir of the tine20 checkout. Only `monitor-dev` is published on ghcr.io; `monitor` (for k8s) stays in our
+gitlab registry. Re-create the tag after the tests or puppeteer changed.
 
 The images are build by the ci. To trigger a build create a tag and push it. Resulting images will be pushed to ghrc.io (github container registry) and our gitlab container registry.
 
@@ -662,6 +658,7 @@ image name (normaly the same `./dockerfiles/<image name>`, see .gitlab-ci.yml). 
 * devctl (own software like mailstack: semantic version, no app_version file, no `-mw`)
 * githubctl (like devctl)
 * claude-code (app version = Claude Code version)
+* monitor, monitor-dev (app version = puppeteer image version)
 
 App version is the version of the base image / software. It is specified in `./dockerfiles/<image name>/.meta/app_version`. The `tag app_version` and `app_version file` muss match otherwise the ci will fail!
 Updating the app version: Update app version file and create a new tag.
@@ -692,6 +689,9 @@ it locally with exactly that name and tag - compose only pulls images that don't
 docker build -t ghcr.io/tine-groupware/tine-dev/puppeteer:22-mw1 \
   --build-arg APP_VERSION=$(cat dockerfiles/puppeteer/.meta/app_version) dockerfiles/puppeteer
 # images without .meta/app_version (e.g. devctl): leave out --build-arg
+# monitor-dev: build context is the tine20 tests dir
+docker build -t ghcr.io/tine-groupware/tine-dev/monitor-dev:22-mw1 --build-arg APP_VERSION=22-mw1 \
+  -f dockerfiles/monitor-dev/Dockerfile tine20/tests
 ~~~
 
 ## New image repository (first time image push)
@@ -944,117 +944,60 @@ Paths in the container:
 
 # E2E Monitor
 
-The E2E monitor is a special e2e test that opens the Bookmarks defined in
-`tine20/tests/e2etests/.env.monitor` (`MONITOR_BOOKMARKS_JSON`) in a real
-browser and verifies that the external target pages still load. It runs in its
-own `monitor` container and is triggered via the CLI
-endpoint `Tinebase.monitoringCheckExternal` provided by the web container.
+Opens the bookmarks listed in `MONITOR_BOOKMARKS_JSON` (`tine20/tests/e2etests/.env.monitor`) in a real
+browser and checks that the target pages load. Triggered by the CLI method `Tinebase.monitoringCheckExternal`
+(Nagios result). The tine20 MR pipelines run it as job `js-e2e-monitor-tests-source`.
+Test details: `tine20/tests/e2etests/src/monitor/monitor.md`.
 
-For details on the test, the trigger server and the monitor configuration, see
-`tine20/tests/e2etests/src/monitor/monitor.md`.
-
-## Monitor container
+## Quick start
 
 1. Add `"monitor"` to `composeFiles` in `pullup.json`.
-2. `./console docker:up` — the local image `tine-dev-monitor:local` is built
-   automatically on first use.
-3. (Re)build the image manually: `./console docker:buildmonitor`.
-   Rebuild it after upgrading/downgrading puppeteer in the tine20 checkout —
-   the Chrome version baked into the image is pinned by
-   `tine20/tests/e2etests/package-lock.json`.
+2. Set `'monitoringEnabled' => true` in the `externalMonitoring` section of
+   `configs/conf.d/custom.inc.php` (don't commit it).
+3. Install the test dependencies (once / after package.json changes):
 
-The e2etests directory is mounted into the container (sub path of the `tine20-src`
-volume, see `compose/src-volumes.yml`), so test code, `.env.monitor` and
-`result.json` are shared with the host.
+       docker run --rm --user 1000:1000 -v "$PWD/tine20/tests:/usr/share/tests" \
+         ghcr.io/tine-groupware/tine-dev/monitor-dev:22-mw1 npm ci --no-audit --no-fund
+4. `./console docker:up`
+5. **Create the bookmark yourself** (again after every `tine:install`): log in as the test user
+   (`TEST_USERNAME` from `tine20/tests/e2etests/.env`), Bookmarks app, new bookmark with
+   name `Metaways Impressum` and URL `https://www.tine-groupware.de/impressum`.
+   This is the default target in `.env.monitor`; for other targets edit `.env.monitor` locally.
+6. Run it:
 
-Verify the trigger server answers (via the web container):
+       docker exec --user tine20 tine20-web-1 sh -c "cd /usr/share/tine20/ && php tine20.php --method Tinebase.monitoringCheckExternal"
 
-    docker exec tine20-web-1 sh -c 'curl -s http://monitor:3000/health'
+   Expected: `EXTERNAL MONITORING OK | ...`
 
-## Enabling the endpoint
+## Config (`externalMonitoring`)
 
-The endpoint is controlled by the `externalMonitoring` section of the Tine
-config (`Tinebase_Config`):
+| Option | Default | Description |
+|--------|---------|-------------|
+| `monitoringEnabled` | `false` | Off: the method reports `EXTERNAL MONITORING INACTIVE` |
+| `serverUrl` | `http://monitor:3000` | Monitor server, reachable from the web container |
+| `requestTimeout` | `180` | Seconds; keep it above the server's run timeout (180 s) |
 
-| Option | Type | Default | Description |
-|--------|------|---------|-------------|
-| `externalMonitoring.enabled` | bool | `false` | Master switch; the endpoint reports `INACTIVE` (OK) while disabled |
-| `externalMonitoring.serverUrl` | string | `http://monitor:3000` | Base URL of the monitor trigger server (must be reachable from the web container) |
-| `externalMonitoring.requestTimeout` | int | `180` | Timeout in seconds for the request to the monitor server; should be larger than the server's run timeout (`MONITOR_SERVER_RUN_TIMEOUT`, default 180 s) |
+k8s: same section in the deployed `config.inc.php`; env vars (e.g. `MONITOR_BOOKMARKS_JSON`) win
+over the `.env` files baked into the `monitor` image.
 
-Local dev: add the section to `configs/conf.d/custom.inc.php` — it is mounted
-into the web container's conf.d folder and merged into the generated config,
-so no local `tine20/config.inc.php` is needed:
-
-    'externalMonitoring' => [
-        'enabled' => true,
-        'serverUrl' => 'http://monitor:3000',
-        'requestTimeout' => 180,
-    ],
-
-k8s: add the same section to the `config.inc.php` deployed with the instance.
-
-## Using the endpoint
-
-    docker exec --user tine20 tine20-web-1 sh -c "cd /usr/share/tine20/ && php tine20.php --method Tinebase.monitoringCheckExternal"
-
-The method is anonymous (no login needed) and can also be wired into a cronjob
-in the web container (`tine20.php --method Tinebase.monitoringCheckExternal`).
-
-What it does: reads the `externalMonitoring` config, sends a POST request to
-`<serverUrl>/run` (curl, timeout = `requestTimeout`) and maps the JSON answer
-to a Nagios plugin result (exit code + message with performance data):
+## Results
 
 | Exit code | Message | Meaning |
 |-----------|---------|---------|
-| 0 | `EXTERNAL MONITORING INACTIVE` | `enabled` is `false` |
-| 0 | `EXTERNAL MONITORING OK \| name=...;status=OK;duration=...;timestamp=...` | All monitor tests passed |
-| 1 | `EXTERNAL MONITORING WARN: a monitor test run is already in progress` | A previous run has not finished yet (HTTP 409) |
-| 1 | `EXTERNAL MONITORING FAIL: tests with errors \| name=...;status=...;failedTests=...;errorMessages=...;duration=...;timestamp=...` | The run finished but test(s) failed |
-| 2 | `EXTERNAL MONITORING CRIT: server URL missing` | Enabled, but `serverUrl` is empty |
-| 2 | `EXTERNAL MONITORING CRIT: invalid response \| responseCode=...;httpCode=...;lastLine=...` | curl failed, unexpected HTTP status, or body is not JSON |
+| 0 | `INACTIVE` | `monitoringEnabled` is `false` |
+| 0 | `OK` | All targets loaded |
+| 1 | `WARN` | A run is already in progress |
+| 1 | `FAIL` | Target(s) failed, see `failedTests` / `errorMessages` |
+| 2 | `CRIT` | `serverUrl` missing, monitor server not reachable or invalid answer |
 
-If `errorMessages` reports `Error__Invalid_config_in_MONITOR_BOOKMARKS_JSON`, the monitor
-config is unusable: `MONITOR_BOOKMARKS_JSON` in `.env.monitor` must be defined, be valid
-JSON, and contain a `targets` array.
+`Error__Invalid_config_in_MONITOR_BOOKMARKS_JSON`: `MONITOR_BOOKMARKS_JSON` is missing or not valid JSON
+with a `targets` array.
 
-You can also trigger a run manually to see the server's raw JSON response. The request
-blocks until the run finishes (the server kills the run after `MONITOR_SERVER_RUN_TIMEOUT`,
-default 180 s) and answers 409 while a run is already in progress:
+## Debugging
 
-    docker exec tine20-web-1 sh -c 'curl -s -X POST http://monitor:3000/run'
+    docker exec tine20-web-1 curl -s http://monitor:3000/health        # server up?
+    docker exec tine20-web-1 curl -s -X POST http://monitor:3000/run   # raw server answer
+    docker exec tine20-monitor-1 npm run test:monitor                  # raw jest output
 
-The response wraps the test result (`payload` = `result.json`, `output` = tail of the
-jest output); the checks and Nagios mapping in the table above are done by the CLI
-method, not by the server.
+DEBUG/INFO lines in the output: add `"lessLogs"` to `pullup.json` and `./console docker:up`.
 
-To see the raw test runner output, run the monitor tests directly in the monitor
-container (this bypasses the trigger server, so the server does not track it as a run):
-
-    docker exec tine20-monitor-1 sh -c 'npm run test:monitor'
-
-### LOG LEVEL
-
-You might see DEBUG and INFO messages when calling the monitor endpoint (e.g.
-`Logger initialized.`, `Including config file ...`). They are emitted while
-the web container loads its config, at the base log level baked into the
-generated `config.inc.php` — before any `conf.d` override is merged in. A
-`logger.priority` in `configs/conf.d/custom.inc.php` only applies afterwards
-and cannot suppress these startup messages.
-
-The dev setup generates that base config with `TINE20_LOGGER_PRIORITY=7`
-(DEBUG, see `docker-compose.yml`). To lower it, use the `lessLogs` compose
-override (`compose/lessLogs.yml`), which sets `TINE20_LOGGER_PRIORITY=5` on
-the web container:
-
-1. Add `"lessLogs"` to `composeFiles` in `pullup.json`.
-2. `./console docker:up` — the web container is recreated with the new env var.
-
-Log levels: 7 = DEBUG, 6 = INFO, 5 = NOTICE, 4 = WARNING, 3 = ERROR.
-
-## Prerequisites for a green run
-
-- The Bookmarks app is installed and the bookmarks referenced in
-  `MONITOR_BOOKMARKS_JSON` exist and are visible to the test user
-  (`TEST_USERNAME` from `tine20/tests/e2etests/.env` / `.env.monitor`).
-- The external target pages are reachable from the monitor container.

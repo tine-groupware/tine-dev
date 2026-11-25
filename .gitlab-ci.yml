@@ -71,6 +71,52 @@ test:
   only:
     - master
 
+# Monitor images, build context = tests/ dir of the tine20 checkout (TINE20_BRANCH):
+#   tag monitor-dev-image-<version> -> monitor-dev: gitlab registry (amd64) + ghcr (amd64, arm64)
+#   tag monitor-image-<version>     -> monitor:     gitlab registry only (amd64)
+# <version> must match dockerfiles/<name>/.meta/app_version. Re-create the tag to rebuild.
+monitor_image:
+  extends: .docker
+  stage: package
+  rules:
+    - if: $CI_COMMIT_TAG =~ /^monitor-image-/
+    - if: $CI_COMMIT_TAG =~ /^monitor-dev-image-/
+  script:
+    - |
+      IMAGE_NAME="${CI_COMMIT_TAG%-image-*}"
+      APP_VERSION="${CI_COMMIT_TAG#*-image-}"
+      echo "Building ${IMAGE_NAME}:${APP_VERSION} (context: tine20 checkout, tests dir)"
+      [ "${APP_VERSION}" = "$(cat dockerfiles/${IMAGE_NAME}/.meta/app_version)" ] || {
+        echo "ERROR: tag app version '${APP_VERSION}' does not match dockerfiles/${IMAGE_NAME}/.meta/app_version"
+        exit 1
+      }
+    - cp $DOCKER_GIT_CONFIG /root/.gitconfig
+    - apk add git
+    - git clone --depth 1 --branch ${TINE20_BRANCH} https://gitlab.metaways.net/tine20/tine20.git tine20
+    - echo "$CI_REGISTRY_PASSWORD" | docker login -u "$CI_REGISTRY_USER" "$CI_REGISTRY" --password-stdin
+    - docker run --privileged --rm tonistiigi/binfmt --install amd64,arm64
+    - docker buildx inspect monitor-builder >/dev/null 2>&1 || docker buildx create --name monitor-builder --driver docker-container
+    - docker buildx use monitor-builder
+    - |
+      docker buildx build \
+        --platform linux/amd64 \
+        --build-arg APP_VERSION="${APP_VERSION}" \
+        -f dockerfiles/${IMAGE_NAME}/Dockerfile \
+        -t "${CI_REGISTRY_IMAGE}/${IMAGE_NAME}:${APP_VERSION}" \
+        --push \
+        tine20/tests
+    - |
+      if [ "${IMAGE_NAME}" = "monitor-dev" ]; then
+        echo "$GHCR_PASSWORD" | docker login ghcr.io -u "$GHCR_USER" --password-stdin
+        docker buildx build \
+          --platform linux/amd64,linux/arm64 \
+          --build-arg APP_VERSION="${APP_VERSION}" \
+          -f dockerfiles/${IMAGE_NAME}/Dockerfile \
+          -t "ghcr.io/tine-groupware/tine-dev/${IMAGE_NAME}:${APP_VERSION}" \
+          --push \
+          tine20/tests
+      fi
+
 include:
   - component: $CI_SERVER_FQDN/gitlabci-components/image-build-multiplatform/build@1
     inputs:
