@@ -94,6 +94,11 @@ monitor_image:
     - apk add git
     - git clone --depth 1 --branch ${TINE20_BRANCH} https://gitlab.metaways.net/tine20/tine20.git tine20
     - echo "$CI_REGISTRY_PASSWORD" | docker login -u "$CI_REGISTRY_USER" "$CI_REGISTRY" --password-stdin
+    # the dind service needs a few seconds to start
+    - |
+      timeout 120 sh -c 'until docker info >/dev/null 2>&1; do sleep 2; done' || {
+        echo "ERROR: docker daemon not reachable"; docker info; exit 1
+      }
     - docker run --privileged --rm tonistiigi/binfmt --install amd64,arm64
     - docker buildx inspect monitor-builder >/dev/null 2>&1 || docker buildx create --name monitor-builder --driver docker-container
     - docker buildx use monitor-builder
