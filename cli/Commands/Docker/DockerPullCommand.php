@@ -36,19 +36,6 @@ class DockerPullCommand extends DockerCommand
         return $process->getExitCode();*/
 
         $cmd = $this->getComposeString() . ' pull';
-
-        // The monitor image is CI-built (dockerfiles/monitor-dev), but the ghcr package does not
-        // exist yet: until the first CI build has pushed it, pulling it would fail.
-        // TODO: remove this exclusion once ghcr.io/tine-groupware/tine-dev/monitor-dev is available.
-        if ($this->active('monitor')) {
-            $rawServices = trim((string)shell_exec($this->getComposeString() . ' config --services 2>/dev/null'));
-            $services = array_filter(array_map('trim', explode("\n", $rawServices)));
-            $services = array_diff($services, ['monitor']);
-            if (count($services) > 0) {
-                $cmd .= ' ' . implode(' ', $services);
-            }
-        }
-
         $io = new ConsoleStyle($input, $output);
         $io->infoWithTime("Running: $cmd");
         passthru($cmd, $result_code);
