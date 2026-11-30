@@ -10,7 +10,12 @@
 /docservice
 /broadcasthub
 /pullup.json
-/data
+/data/*
+# security reports for the skill security-advisories (compose/aicoding-claude-code.yml): the directory exists (a
+# missing bind mount source would be created by the docker daemon, owned by root), its content is never committed
+!/data/advisories/
+/data/advisories/*
+!/data/advisories/.gitkeep
 /vendor
 /cache
 /cli/config.yml

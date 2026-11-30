@@ -64,6 +64,9 @@ services:
       - ./configs/aicoding/run-as-checkout-owner.sh:/etc/tine-dev/run-as-checkout-owner.sh:ro
       # logs of the web container (tine log as JSON, PHP errors), see compose/aicoding.yml
       - tine20-logs:/workspace/logs:ro
+      # security reports to turn into draft advisories (skill security-advisories), read-only. data/ is gitignored -
+      # never put reports anywhere else in tine-dev (public repo)
+      - ./data/advisories:/workspace/advisories:ro
     networks:
       - internal_network
       - external_network
