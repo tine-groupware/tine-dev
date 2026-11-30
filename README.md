@@ -879,20 +879,27 @@ Test details: `tine20/tests/e2etests/src/monitor/monitor.md`.
 1. Add `"monitor"` to `composeFiles` in `pullup.json`.
 2. Set `'monitoringEnabled' => true` in the `externalMonitoring` section of
    `configs/conf.d/custom.inc.php` (don't commit it).
-3. Install the test dependencies (once / after package.json changes):
-
-       docker run --rm --user 1000:1000 -v "$PWD/tine20/tests:/usr/share/tests" \
-         ghcr.io/tine-groupware/tine-dev/monitor-dev:22-mw1 npm ci --no-audit --no-fund
-4. `./console docker:up`
-5. **Create the bookmark yourself** (again after every `tine:install`): log in as the test user
-   (`TEST_USERNAME` from `tine20/tests/e2etests/.env`), Bookmarks app, new bookmark with
-   name `Metaways Impressum` and URL `https://www.tine-groupware.de/impressum`.
-   This is the default target in `.env.monitor`; for other targets edit `.env.monitor` locally.
-6. Run it:
+3. `./console docker:up`
+4. **Create the quickstart bookmark yourself** (again after every `tine:install`): name `Metaways Impressum` and URL `https://www.tine-groupware.de/impressum`.
+5. Run it:
 
        docker exec --user tine20 tine20-web-1 sh -c "cd /usr/share/tine20/ && php tine20.php --method Tinebase.monitoringCheckExternal"
 
    Expected: `EXTERNAL MONITORING OK | ...`
+
+## Dependencies (node_modules)
+
+The tests are mounted from your checkout, but their `node_modules` come from the `monitor-dev` image: an
+anonymous docker volume hides the checkout's `node_modules` in the container. Docker fills that volume only
+when the container is created, and `docker:up` keeps it when it recreates the container.
+
+**After a new `monitor-dev` image** (e.g. `docker:pull` after the tests' `package.json` changed), recreate the
+container together with its volume, otherwise it keeps running with the old `node_modules`:
+
+    docker rm -fv tine20-monitor-1 && ./console docker:up -d
+
+To try out a new dependency before a new image exists: `docker exec tine20-monitor-1 npm install <package>`
+(lost with the command above).
 
 ## Config (`externalMonitoring`)
 

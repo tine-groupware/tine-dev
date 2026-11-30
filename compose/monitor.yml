@@ -1,6 +1,6 @@
 services:
   monitor:
-    # dockerfiles/monitor-dev; tests + node_modules are mounted from the checkout
+    # dockerfiles/monitor-dev: tests are mounted from the checkout, node_modules come from the image
     image: ghcr.io/tine-groupware/tine-dev/monitor-dev:22-mw1
     depends_on: [web]
     networks: [external_network, internal_network]
@@ -11,6 +11,8 @@ services:
         source: tine20-src
         target: /usr/share/tests
         volume: { nocopy: true, subpath: tests }
+      # node_modules from the image, see README "E2E Monitor" > "Dependencies (node_modules)"
+      - /usr/share/tests/e2etests/node_modules
     working_dir: /usr/share/tests/e2etests
     command: node src/monitor/server.mjs
     user: "1000:1000"
