@@ -4,7 +4,6 @@ namespace App\Commands\Docker;
 
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
-use App\ConsoleStyle;
 //use Symfony\Component\Process\Process;
 
 class DockerPullCommand extends DockerCommand
@@ -35,10 +34,7 @@ class DockerPullCommand extends DockerCommand
 
         return $process->getExitCode();*/
 
-        $cmd = $this->getComposeString() . ' pull';
-        $io = new ConsoleStyle($input, $output);
-        $io->infoWithTime("Running: $cmd");
-        passthru($cmd, $result_code);
+        passthru($this->getComposeString() . ' pull', $result_code);
         return $result_code;
     }
 }
