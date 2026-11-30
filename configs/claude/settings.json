@@ -4,7 +4,15 @@
     "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1"
   },
   "permissions": {
-    "defaultMode": "auto"
+    "defaultMode": "auto",
+    "deny": [
+      "Read(./.env)",
+      "Read(./.env.*)",
+      "Read(./secrets/**)",
+      "Read(./tine20/scripts/sql/**)",
+      "Read(./tests/tine20/Felamimail/files/**)",
+      "Bash(curl *)"
+    ]
   },
   "skipDangerousModePermissionPrompt": true,
   "theme": "dark"
