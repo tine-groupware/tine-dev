@@ -214,6 +214,9 @@ AI coding clients run the tests with the devctl tool `exec` (see "AI coding clie
 tests run headless in Firefox instead of chromium, e.g.
 `docker exec -e TEST_BROWSER=firefox e2etests npm test src/test/...`.
 
+**Fonts:** the browsers in the image use Noto Sans as UI font (`dockerfiles/puppeteer/fonts.conf`), the same font
+for e2e screenshots, user manual screenshots and recorded tutorials.
+
 **Watch the tests in your Chrome** (from tine 2026.11, see `tine20/tests/e2etests/README.md` "Debug in a
 Running Browser"): start a separate Chrome on the host with its own profile and
 `--remote-debugging-address=0.0.0.0 --remote-debugging-port=9222` (commands for macOS / Linux: client skill
