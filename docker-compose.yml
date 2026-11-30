@@ -124,7 +124,7 @@ networks:
     driver: bridge
     ipam:
       config:
-        - subnet: 172.118.0.0/16
+        - subnet: 172.24.0.0/16
 
 volumes:
   tinefiles:

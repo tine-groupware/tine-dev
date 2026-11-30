@@ -110,7 +110,7 @@ Reproduce before fixing - and say in the end whether a finding was reproduced or
   ```
   Every run starts a new browser (logged out, no dialogs open): do the whole flow - login, setup, actions,
   measurements, screenshots - in one run.
-* **The user's Chrome** (skill `browser`, `puppeteer.connect({browserURL: 'http://172.118.200.1:9222'})`) only when
+* **The user's Chrome** (skill `browser`, `puppeteer.connect({browserURL: 'http://172.24.200.1:9222'})`) only when
   the user wants to watch, asks for it, or the bug depends on their browser / OS (fonts, HiDPI, real focus /
   keyboard, file chooser, clipboard, a bug that doesn't show up headless). Don't call `bringToFront()`, and expect
   popups to open windows on their desktop. The session and open dialogs survive between runs there.

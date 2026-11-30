@@ -221,10 +221,10 @@ Running Browser"): start a separate Chrome on the host with its own profile and
 9222 of your machine controls that Chrome - close it when done.
 
 ~~~
-docker exec -e TEST_BROWSER_URL=http://172.118.200.1:9222 e2etests npm test src/test/...
+docker exec -e TEST_BROWSER_URL=http://172.24.200.1:9222 e2etests npm test src/test/...
 ~~~
 
-`172.118.200.1` is the service `chrome-proxy` (`compose/e2etest.yml`), which forwards to port 9222 of the host.
+`172.24.200.1` is the service `chrome-proxy` (`compose/e2etest.yml`), which forwards to port 9222 of the host.
 Chrome rejects debugging requests with a host name like `host.docker.internal` ("Host header is specified and is not
 an IP address or localhost"), and the IP of the host differs per platform, so the proxy gives a fixed IP on all
 platforms.
@@ -311,7 +311,7 @@ this is the default xdebug.ini:
     xdebug.remote_enable=on
     xdebug.remote_handler=dbgp
     xdebug.remote_port=9001
-    xdebug.remote_host=172.18.0.1
+    xdebug.remote_host=172.24.0.1
     xdebug.remote_autostart=on
 
 you need to define a "PHP remote debug" server in PhpStorm:
@@ -319,7 +319,7 @@ you need to define a "PHP remote debug" server in PhpStorm:
      name: debugger
      server: 
        name: tine20docker
-       host: 172.18.0.1 (or tine20docker)
+       host: 172.24.0.1 (or tine20docker)
        port: 9001 
        debugger: Xdebug
        path mapping:
@@ -352,8 +352,8 @@ on docker host:
 
 in container:
 
-    $ nc -vz 172.118.0.1 9001
-    172.118.0.1 (172.118.0.1:9001) open
+    $ nc -vz 172.24.0.1 9001
+    172.24.0.1 (172.24.0.1:9001) open
 
 ### Check xdebug Log
 
@@ -364,7 +364,7 @@ in container:
 
     sudo iptables -I INPUT 1 -i <docker-bridge-interface> -j ACCEPT
     
-`<docker-bridge-interface>` is something like "br-3ff4120010e5" which has ip:172.118.0.1 (visible with ifconfig)
+`<docker-bridge-interface>` is something like "br-3ff4120010e5" which has ip:172.24.0.1 (visible with ifconfig)
 
 OR use ufw (IP might differ):
 
