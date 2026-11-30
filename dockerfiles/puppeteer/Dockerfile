@@ -9,6 +9,9 @@
 # WebDriver BiDi): puppeteer's own Firefox download has no linux/arm64 build either. The tests find it at
 # /usr/bin/firefox-esr (PUPPETEER_EXECUTABLE_PATH is chromium).
 #
+# Fonts: Noto Sans is the default UI font (fonts.conf -> /etc/fonts/local.conf). tine uses the system font stack
+# (system-ui, …); without it fontconfig picked Liberation Mono and screenshots showed the UI in monospace.
+#
 # No npm install of the e2e test dependencies in the image (they are in the tine repo): the CI job and tine-dev run
 # npm install in tests/e2etests.
 
@@ -17,9 +20,11 @@ ARG APP_VERSION
 FROM node:${APP_VERSION}-trixie-slim
 
 RUN apt-get update &&\
-    apt-get install -y --no-install-recommends chromium firefox-esr fonts-liberation fonts-noto-color-emoji \
+    apt-get install -y --no-install-recommends chromium firefox-esr fonts-liberation fonts-noto-core fonts-noto-color-emoji \
                        ca-certificates wget jq curl php-cli php-mbstring git unzip s3cmd && \
     rm -rf /var/lib/apt/lists/*
+
+COPY fonts.conf /etc/fonts/local.conf
 
 ENV PUPPETEER_EXECUTABLE_PATH=/usr/bin/chromium \
     PUPPETEER_SKIP_DOWNLOAD=true
