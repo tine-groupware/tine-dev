@@ -651,6 +651,7 @@ image name (normaly the same `./dockerfiles/<image name>`, see .gitlab-ci.yml). 
 * opencode
 * puppeteer (app version = node version; the image of the e2e tests, also used by the tine CI)
 * devctl (own software like mailstack: semantic version, no app_version file, no `-mw`)
+* githubctl (like devctl)
 * claude-code (app version = Claude Code version)
 
 App version is the version of the base image / software. It is specified in `./dockerfiles/<image name>/.meta/app_version`. The `tag app_version` and `app_version file` muss match otherwise the ci will fail!
@@ -710,6 +711,7 @@ client has its own module, so only the client you actually use is started:
 | `aicoding`              | `devctl`, `gitlab-mcp`, network `devctl-net`          |
 | `aicoding-claude-code`  | Claude Code container (`claude-code`)                 |
 | `aicoding-opencode`     | opencode server (`opencode`)                          |
+| `githubctl`             | GitHub MCP server `githubctl` (optional, see GitHub below) |
 
 ~~~
 "composeFiles": [ ..., "aicoding", "aicoding-claude-code" ]
@@ -740,7 +742,7 @@ the checkout in its container; fetch and push run via the tools of the same name
 **Settings and tokens** (`.env` of tine-dev):
 
 ~~~
-# shared secret between the AI clients and their MCP servers (gitlab-mcp, devctl), any random string
+# shared secret between the AI clients and their MCP servers (gitlab-mcp, devctl, githubctl), any random string
 MCP_AUTH_TOKEN=...            # e.g. openssl rand -hex 32
 
 # gitlab-mcp: read MRs, pipelines and jobs, answer and resolve review threads, open MRs
@@ -752,6 +754,10 @@ GITLAB_GIT_TOKEN=...
 DEVCTL_DEVELOPER=cw           # your short name: pushes only pu/cw/...
 # DEVCTL_GIT_REMOTE=origin                             (default)
 # DEVCTL_GIT_URL_PREFIX=https://gitlab.metaways.net/   (default, the push url of the remote must start with it)
+
+# githubctl: GitHub issues, discussions, security advisories (optional)
+GITHUB_TOKEN=...
+# GITHUBCTL_REPO=tine-groupware/tine                  (default)
 
 # Claude Code: an API key, or log in interactively in the container
 # ANTHROPIC_API_KEY=...
@@ -784,6 +790,62 @@ its push url starts with `DEVCTL_GIT_URL_PREFIX` and contains no credentials (th
 `.git/config` is read-only for it); hooks and fsmonitor are disabled, force push only with lease. Use an https
 remote for that, ssh remotes are not supported. Merge requests are opened via gitlab-mcp. Note: anything pushed to
 `pu/...` can run in merge request pipelines, keep protected CI variables protected.
+
+**GitHub:** `githubctl` (`dockerfiles/githubctl`, module `githubctl`) is an MCP server for GitHub issues, discussions
+and repository security advisories of **one** repository (`GITHUBCTL_REPO`, default `tine-groupware/tine` - the
+tools take no repository). Clients reach it as MCP server `github` at `http://githubctl:3004/mcp`
+(`Authorization: Bearer ${MCP_AUTH_TOKEN}`, only in `devctl-net`). `GITHUB_TOKEN` stays in githubctl, the client
+never sees it.
+
+*Setup:*
+
+1. Create `GITHUB_TOKEN` as **fine-grained personal access token** (GitHub → Settings → Developer settings →
+   Fine-grained tokens): resource owner `tine-groupware`, *Only select repositories*: `tine-groupware/tine`, with an
+   expiry date (the organization may have to approve it). Repository permissions: Metadata: Read (set
+   automatically), Issues: Read and write, Discussions: Read and write, Repository security advisories: Read and
+   write - nothing else. Creating / editing advisories also needs the admin or security manager role on the
+   repository.
+2. `.env`: `GITHUB_TOKEN=...` (optional `GITHUBCTL_REPO=owner/repo`, e.g. a test repo to try the write tools).
+3. `pullup.json`: add `"githubctl"` to `composeFiles` (next to `"aicoding"` and a client module).
+4. `docker compose up -d githubctl claude-code` - githubctl and the clients are not recreated by
+   `./console docker:up`; the same after changing the token or the repo.
+5. Check in Claude Code: `/mcp` lists `github` as connected.
+
+*Tools:*
+
+| tool | does |
+|------|------|
+| `list_issues`, `search_issues`, `get_issue` | issues (incl. comments; search with GitHub search syntax) |
+| `create_issue`, `update_issue`, `add_issue_comment` | create / change issues (title, body, state, labels, assignees), comment |
+| `list_discussion_categories`, `list_discussions`, `get_discussion` | discussions (incl. comments and replies) |
+| `create_discussion`, `add_discussion_comment` | create a discussion, comment / reply |
+| `list_security_advisories`, `get_security_advisory` | repository security advisories (incl. triage and drafts) |
+| `create_security_advisory`, `update_security_advisory` | create / change an advisory as **draft** (state only `draft` / `closed`; credits, collaborators on update) |
+
+*Usage:* just ask the client - the skill `github` tells it the tools and rules. Examples:
+
+~~~
+check issue #280 - is it already fixed? (looks up the code, drafts a comment)
+comment on #280 with the fix commit and close it
+list the open security advisories in triage
+create a discussion in "Announcements" about ...
+~~~
+
+- Issues, comments and discussions are **public**: the client shows the text and waits for your OK before it
+  writes anything.
+- Security advisories are private **drafts**. Publishing an advisory and requesting a CVE is not possible with
+  githubctl - a maintainer does that in the GitHub web UI.
+
+*Draft advisories from reports:* put security reports (one markdown file per vulnerability, `# title`, CVSS vector,
+CWE ids, sections Summary / Details / Impact / Affected versions / Fix / Detection) into `data/advisories`
+(gitignored - never put reports anywhere else in tine-dev, the repo is public). claude-code sees them read-only at
+`/workspace/advisories`. Then ask e.g. `create draft advisories from the reports`: the skill
+`security-advisories` skips reports that already have an advisory (same title), asks for the GitHub login of the
+reporter (credits + collaborator), shows the plan, creates the drafts and lists the links. The report files stay
+untouched - delete them yourself when the drafts are fine.
+
+*Errors:* `GITHUB_TOKEN is not set` / HTTP 401 → token missing or expired (step 1, 4). HTTP 403 / 404 → the token
+lacks a permission, or (advisories) your account lacks the role. `docker logs githubctl` shows the requests.
 
 **Skills for the clients:** `configs/aicoding/skills` holds skills for working in this setup, e.g.
 `mergerequests` (review MRs, work on them, answer review threads with gitlab-mcp and devctl). They are mounted
