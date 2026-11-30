@@ -15,6 +15,9 @@ services:
     shm_size: 1gb
     environment:
       FORCE_COLOR: '1'
+      # follows DOMAIN_SUFFIX like the rest of the stack; wins over TEST_URL in tests/e2etests/.env (dotenv
+      # doesn't override variables that are already set), the .env value stays the fallback outside the stack
+      TEST_URL: https://tine.${DOMAIN_SUFFIX:-local.tine-dev.de}
     volumes:
       - "./tine20/:/tine20"
     networks:
@@ -35,8 +38,8 @@ services:
     extra_hosts:
       - "host.docker.internal:host-gateway"
 
-  # tests use TEST_URL from tests/e2etests/.env (https://tine.local.tine-dev.de); inside the
-  # docker network that name has to point to traefik, which routes to web and webpack
+  # tests use TEST_URL (https://tine.${DOMAIN_SUFFIX}, see above); inside the docker network that name has
+  # to point to traefik, which routes to web and webpack
   traefik:
     networks:
       internal_network:

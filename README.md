@@ -205,9 +205,10 @@ docker exec e2etests npm install            # once / after package.json changes
 docker exec e2etests npm test src/test/CrewScheduling/crewScheduling.test.js
 ~~~
 
-The tests use `TEST_URL` etc. from `tine20/tests/e2etests/.env`. Inside the docker network
-`tine.local.tine-dev.de` resolves to traefik (network alias set in `compose/e2etest.yml`), so the
-default `TEST_URL` works. Error screenshots end up in `tine20/tests/e2etests/screenshots/Error/`.
+The tests use `TEST_URL` etc. from `tine20/tests/e2etests/.env`; the e2etests container sets `TEST_URL` to
+`https://tine.${DOMAIN_SUFFIX}` (like the rest of the stack, default `local.tine-dev.de`), which wins over the
+`.env` value. Inside the docker network that name resolves to traefik (network alias set in
+`compose/e2etest.yml`). Error screenshots end up in `tine20/tests/e2etests/screenshots/Error/`.
 AI coding clients run the tests with the devctl tool `exec` (see "AI coding clients").
 
 **Firefox:** the image has Debian's `firefox-esr` as well. With `TEST_BROWSER=firefox` (from tine 2026.11) the
