@@ -6,11 +6,11 @@
   "permissions": {
     "defaultMode": "auto",
     "deny": [
-      "Read(./.env)",
-      "Read(./.env.*)",
       "Read(./secrets/**)",
       "Read(./tine20/scripts/sql/**)",
-      "Read(./tests/tine20/Felamimail/files/**)",
+      "Read(./tine20/tests/tine20/Felamimail/files/**)",
+      "Read(./tine20/tine20/IFU/**)",
+      "Read(./tine20/tine20/Metaways/**)",
       "Bash(curl *)"
     ]
   },
