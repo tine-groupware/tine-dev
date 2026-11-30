@@ -13,6 +13,8 @@ services:
     command: [ "sleep", "infinity" ]
     init: true
     shm_size: 1gb
+    environment:
+      FORCE_COLOR: '1'
     volumes:
       - "./tine20/:/tine20"
     networks:
