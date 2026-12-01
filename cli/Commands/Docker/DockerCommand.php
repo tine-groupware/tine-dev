@@ -673,7 +673,10 @@ class DockerCommand extends BaseCommand
 
     public function updateConfig(ConsoleStyle $io, $updates)
     {
-        $conf = array_merge($this->getComposeConf(), $updates);
+        $conf = array_merge_recursive($this->getComposeConf(), $updates);
+        if (is_array($conf['composeFiles'] ?? null)) {
+            $conf['composeFiles'] = array_unique($conf['composeFiles']);
+        }
         $f = fopen($this->baseDir . '/pullup.json', 'w+');
         fwrite($f, json_encode($conf, JSON_PRETTY_PRINT));
         fclose($f);
