@@ -6,13 +6,15 @@
 // Needs gitlab >= 18.7 (GraphQL mutation personalAccessTokenCreate, status "experiment" there).
 // Check / revoke the tokens in gitlab: avatar -> Preferences -> Access tokens.
 (async () => {
-    const projects = ['tine20/tine20', 'tine20/docker']; // the projects you work on with the client
+    // the projects you work on with the client, plus your task board project (skill board), e.g. 'tine20/pm-ki-workflow'
+    const projects = ['tine20/tine20', 'tine20/docker'];
     const days = 180;
     const tokens = {
-        // gitlab-mcp: MRs, review threads and notes, pipelines, job logs and artifacts, file contents
+        // gitlab-mcp: MRs, review threads and notes, task board issues, pipelines, job logs and artifacts, file contents
         GITLAB_ACCESS_TOKEN: ['read_project', 'read_code', 'read_repository', 'read_commit',
             'read_merge_request', 'create_merge_request', 'update_merge_request',
             'read_work_item', 'create_work_item',
+            'update_work_item', 'read_label', // task board (skill board): move issues between label columns
             'read_pipeline', 'read_job', 'read_job_artifact'],
         // git over https: devctl tools fetch and push (download_code: clone / fetch / git archive)
         GITLAB_GIT_TOKEN: ['read_project', 'read_code', 'download_code', 'read_repository', 'push_code', 'read_merge_request'],
@@ -45,12 +47,12 @@
     for (const [name, permissions] of Object.entries(tokens)) {
         const {personalAccessTokenCreate: r} = await gql(`mutation($input: PersonalAccessTokenCreateInput!) {
             personalAccessTokenCreate(input: $input) { token errors } }`, {input: {
-            name: `tine-dev ${name} ${new Date().toISOString().slice(0, 10)}`,
-            description: 'tine-dev AI coding setup (configs/aicoding/skills/mergerequests/gitlab-create-tokens.js)',
-            expiresAt,
-            granularScopes: [{access: 'SELECTED_MEMBERSHIPS', resourceIds: ids, permissions},
-                ...(userPermissions[name] ? [{access: 'USER', permissions: userPermissions[name]}] : [])],
-        }});
+                name: `tine-dev ${name} ${new Date().toISOString().slice(0, 10)}`,
+                description: 'tine-dev AI coding setup (configs/aicoding/skills/mergerequests/gitlab-create-tokens.js)',
+                expiresAt,
+                granularScopes: [{access: 'SELECTED_MEMBERSHIPS', resourceIds: ids, permissions},
+                    ...(userPermissions[name] ? [{access: 'USER', permissions: userPermissions[name]}] : [])],
+            }});
         if (r.errors?.length || !r.token) throw new Error(name + ': ' + JSON.stringify(r.errors));
         env.push(`${name}=${r.token}`);
     }

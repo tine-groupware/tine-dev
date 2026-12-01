@@ -28,7 +28,7 @@ targets, the Tine license mechanism, and common pitfalls.
 
 - This repo and the tine repo are public (GitHub). No internal hostnames / URLs, internal project paths, customer
   names or customer data in skills, docs, compose files or code.
-- Skills of the AI coding setup (`configs/aicoding/skills`: coding, mergerequests, browser, github, security-advisories) contain only what is
+- Skills of the AI coding setup (`configs/aicoding/skills`: coding, mergerequests, browser, github, security-advisories, board) contain only what is
   specific to this setup: the devctl / gitlab-mcp / githubctl tools, the limits of the client, the stack. Project conventions
   (target branch, which tests to run, merge requests, failed pipelines, reviews) belong into the skills of the tine
   repo (`.agents/skills/contributing`, `review`, maintained in the oldest supported major branch and merged forward)
