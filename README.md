@@ -848,6 +848,16 @@ untouched - delete them yourself when the drafts are fine.
 *Errors:* `GITHUB_TOKEN is not set` / HTTP 401 → token missing or expired (step 1, 4). HTTP 403 / 404 → the token
 lacks a permission, or (advisories) your account lacks the role. `docker logs githubctl` shows the requests.
 
+**Task board:** the skill `board` lets the client work tasks you queue as issues in an own, private gitlab project
+(e.g. `tine20/<initials>-ki-workflow`). Its issue board has one list per label: `To Do`, `In Progress`, `Feedback`,
+`Ready for Test` (case doesn't matter, e.g. `to do` works too; create them yourself, the client never creates
+labels). Ask e.g. `work the board`: it picks the `To Do` issues in board order (and `Feedback` issues you
+answered), works on them one by one and moves them to `Feedback` (questions in the issue) or `Ready for Test` (draft MR, linked in the issue). Its notes start with
+`🤖 Claude:`. Moving an issue to `To Do` is your OK to commit, push and open a draft MR for it. You close an issue
+after testing; the client removes the column label of closed issues. Setup: add the board project to `projects` in
+`gitlab-create-tokens.js` (it already requests `read_work_item`, `create_work_item`, `update_work_item`,
+`read_label`), create the tokens again, then ask the client to check the board (`set up the board <project>`).
+
 **Skills for the clients:** `configs/aicoding/skills` holds skills for working in this setup, e.g.
 `mergerequests` (review MRs, work on them, answer review threads with gitlab-mcp and devctl). They are mounted
 read-only into the clients (Claude Code: `~/.claude/skills`), as the clients don't see tine-dev. Skills about the
