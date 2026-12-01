@@ -36,12 +36,10 @@ class ComposerCommand extends DockerCommand
 
         $env = $this->getComposeEnv();
 
-        $tineDir = $this->getTineDir($io);
-
         // NOTE: we use docker run instead of getComposeCommand to avoid mutagen's read-only filesystem.
         //       The GIT_CONFIG env vars set `safe.directory = *` to bypass Git's "dubious ownership" check
         //       on macOS, where Docker volume mounts trigger ownership mismatches between host and container user.
-        $cmd = 'docker run --rm --user ' . self::hostUser() .
+        $baseCmd = 'docker run --rm --user ' . self::hostUser() .
             ' -e GIT_CONFIG_COUNT=1' .
             ' -e GIT_CONFIG_KEY_0=safe.directory' .
             ' -e GIT_CONFIG_VALUE_0=\\*' .
@@ -49,8 +47,14 @@ class ComposerCommand extends DockerCommand
             ' ' . $this->srcMount($io, 'tests', '/usr/share/tests') .
             ' -v ' . $this->baseDir . '/data/composer:/.composer' .
             ' -v ' . $localCacheDir . ':/composercache' .
-            ' ' . $env['WEB_IMAGE'] . ' sh -c "cd /usr/share/tine20; composer config --global cache-dir /composercache; composer ' . $input->getArgument('cmd') . '"';
-        passthru($cmd, $result_code);
+            ' ' . $env['WEB_IMAGE'] . ' sh -c "cd /usr/share/tine20;';
+        $composerCmd = $baseCmd . ' composer config --global cache-dir /composercache; composer ' . $input->getArgument('cmd') . '"';
+        passthru($composerCmd, $result_code);
+
+        if (0 !== $result_code) {
+            passthru($baseCmd . ' rm -rf ./vendor/simplesamlphp"');
+            passthru($composerCmd, $result_code);
+        }
 
         return $result_code;
     }
