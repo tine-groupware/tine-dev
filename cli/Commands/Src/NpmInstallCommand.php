@@ -161,6 +161,7 @@ class NpmInstallCommand extends DockerCommand
             $jsMount \
             {$env['WEBPACK_IMAGE']} \
             sh -c 'cd /usr/share/tine20/Tinebase/js && npm prune --no-optional --ignore-scripts'", $result_code); // --loglevel verbose
+        $this->cleanupNpmTmp();
         return $result_code;
     }
 }

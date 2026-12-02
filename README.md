@@ -233,7 +233,8 @@ reinstall, `--demodata`).
 
 - `./console src:composer "<cmd>"` — composer in the Tine source context, e.g. `src:composer "require metaways/timezoneconverter"`
 - `./console src:npm "<cmd>"` — npm in `Tinebase/js`, e.g. `src:npm "install --save-dev <pkg>"`
-- `./console src:npminstall` — (re)install npm dependencies
+- `./console src:npminstall` — (re)install npm dependencies (`src:npm` / `src:npminstall` remove what npm left in
+  `data/npm-cache/_cacache/tmp` after interrupted runs, e.g. `git-clone*` dirs - they can use up all inodes)
 - `./console src:langHelper "<cmd>"` — translation helper, e.g. `src:langHelper "-- '-u --app Calendar'"`
 - `./console src:build` — build the simulated production image (see "Simulated production environment")
 

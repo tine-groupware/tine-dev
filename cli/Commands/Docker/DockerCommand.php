@@ -152,6 +152,43 @@ class DockerCommand extends BaseCommand
     }
 
     /**
+     * npm leaves its temp files in data/npm-cache/_cacache/tmp when it is interrupted or fails (e.g. git-clone* of git
+     * dependencies, thousands of files each) and never removes them - they filled up all inodes of a file system. Run
+     * after every npm run: removes the entries older than an hour (not the ones of an npm running at the same time).
+     */
+    public function cleanupNpmTmp(): void
+    {
+        $tmp = $this->baseDir . '/data/npm-cache/_cacache/tmp';
+        if (is_link($tmp) || !is_dir($tmp)) {
+            return;
+        }
+        foreach (scandir($tmp) ?: [] as $entry) {
+            $path = "$tmp/$entry";
+            $stat = $entry === '.' || $entry === '..' ? false : @lstat($path);
+            if ($stat && $stat['mtime'] < time() - 3600) {
+                self::removeTree($path);
+            }
+        }
+    }
+
+    /**
+     * rm -rf without following symlinks
+     */
+    protected static function removeTree(string $path): void
+    {
+        if (is_link($path) || !is_dir($path)) {
+            @unlink($path);
+            return;
+        }
+        foreach (scandir($path) ?: [] as $entry) {
+            if ($entry !== '.' && $entry !== '..') {
+                self::removeTree("$path/$entry");
+            }
+        }
+        @rmdir($path);
+    }
+
+    /**
      * pull the images of the stack: their tags stay the same, new images with updates are pushed under the same tag.
      * Local images (src:build, a locally built devctl) can't be pulled, that's no error.
      */
