@@ -179,7 +179,7 @@ HELP
             -v $localCacheDir:/.npm \
             $jsMount \
             {$env['WEBPACK_IMAGE']} \
-            sh -c 'cd /usr/share/tine20/Tinebase/js && npm prune --no-optional --ignore-scripts'", $result_code); // --loglevel verbose
+            sh -c 'cd /usr/share/tine20/Tinebase/js && npm prune --no-optional --ignore-scripts --no-audit --no-fund'", $result_code); // --loglevel verbose
         $this->cleanupNpmTmp();
         return $result_code;
     }
