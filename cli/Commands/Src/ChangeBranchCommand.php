@@ -23,9 +23,11 @@ class ChangeBranchCommand extends TineCommand {
             ->setHelp(<<<'HELP'
 Applies the branch to the stack: images (pulled), submodules, composer install, npm install, restart of the
 containers, cache clear. The dataset (table prefix) follows the profile setting "data" (see README "Datasets"):
+mode branch (default) - the dataset of the branch, or the one selected with data:use; mode single - one dataset.
 
-- mode branch (default): the dataset of the branch, or the one selected with data:use - nothing is installed
-- mode single: the one dataset is dropped and installed again (with demo data if data.demodata or --demodata)
+--reinstall drops the dataset and installs it again, --demodata (includes --reinstall) creates demo data after the
+install - in every data mode. The profile settings data.reinstall / data.demodata turn them on by default (profile ai:
+reinstall on every branch change).
 HELP
             )
         ;
@@ -42,8 +44,10 @@ HELP
             'skip npm install'
         );
         $this->addOption('no-pull', null, InputOption::VALUE_NONE, 'do not pull the images (e.g. offline)');
+        $this->addOption('reinstall', null, InputOption::VALUE_NONE,
+            'drop the dataset and install it again (default: profile setting data.reinstall)');
         $this->addOption('demodata', null, InputOption::VALUE_NONE,
-            'data mode single: create demo data after the install');
+            'reinstall with demo data (default: profile setting data.demodata)');
     }
 
     protected function execute(InputInterface $input, OutputInterface $output)
@@ -72,7 +76,10 @@ HELP
         }
 
         $data = $this->dataConfig();
-        $io->info("Dataset: {$this->_getTablePrefix()} (data mode {$data['mode']})");
+        $demodata = $input->getOption('demodata') || !empty($data['demodata']);
+        $reinstall = $demodata || $input->getOption('reinstall') || !empty($data['reinstall']);
+        $io->info("Dataset: {$this->_getTablePrefix()} (data mode {$data['mode']}"
+            . ($reinstall ? ', reinstall' . ($demodata ? ' with demo data' : '') : '') . ')');
 
         // new images with updates are pushed under the same tag, and another major branch might use other images
         if (!$input->getOption('no-pull')) {
@@ -103,12 +110,10 @@ HELP
         if (0 !== (new DockerWebpackRestartCommand())->execute($input, $output)) {
             $failed[] = 'webpack restart';
         }
-        if ($data['mode'] === 'single' && !$failed) {
-            // every branch gets a fresh install, the data of the previous branch is gone
+        if ($reinstall && !$failed) {
             if (0 !== (new TineAwaitDbCommand())->execute($input, $output) || 0 !== $this->reinstall($io)) {
                 $failed[] = 'reinstall';
-            } elseif (($input->getOption('demodata') || !empty($data['demodata']))
-                && 0 !== $this->createDemodata($io)) {
+            } elseif ($demodata && 0 !== $this->createDemodata($io)) {
                 $failed[] = 'demodata';
             }
         }

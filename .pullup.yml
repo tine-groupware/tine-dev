@@ -7,8 +7,9 @@
 #   composeFiles     modules of ./compose
 #   data             datasets (db tables, files, redis keys of a table prefix), see README "Datasets"
 #     mode: branch   one dataset per branch (default), data:use NAME selects another one
-#     mode: single   one dataset (name, default "tine"), src:changeBranch reinstalls it every time
-#     demodata       mode single: create demo data after the install
+#     mode: single   one dataset (name, default "tine")
+#     reinstall      src:changeBranch drops the dataset and installs it again (default of --reinstall)
+#     demodata       src:changeBranch reinstalls with demo data (default of --demodata)
 #   trustedServices  services allowed to mount the docker socket etc. (default traefik, devctl)
 
 profiles:
@@ -29,4 +30,5 @@ profiles:
     composeFiles: [webpack, mailstack, spam, e2etest, aicoding, aicoding-claude-code]
     data:
       mode: single
+      reinstall: true
       demodata: false

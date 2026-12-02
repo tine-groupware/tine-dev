@@ -120,8 +120,11 @@ The profile setting `data` selects how datasets are used:
   `./console data:use <name>` selects a dataset by name for all branches - e.g. a customer or a feature
   (letters, digits, at most 9 chars) - and recreates the containers; `data:use --reset` goes back to the dataset of the
   branch. A dataset not installed yet needs `./console tine:install`.
-+ `mode: single` (profile `ai`): one dataset (`name`, default `tine`). `./console src:changeBranch` drops and
-  installs it every time (`demodata: true` or `--demodata`: with demo data) - no old data, no update problems.
++ `mode: single`: one dataset (`name`, default `tine`) for all branches.
+
+`./console src:changeBranch --reinstall` drops the dataset and installs it again, `--demodata` (includes
+`--reinstall`) also creates demo data - in every data mode. The profile settings `reinstall` / `demodata` turn them
+on by default: the profile `ai` reinstalls on every branch change - no old data, no update problems.
 
 ~~~yaml
 profiles:
@@ -130,6 +133,7 @@ profiles:
     data:
       mode: single
       name: tine
+      reinstall: true
       demodata: true
 ~~~
 
@@ -226,8 +230,8 @@ Switching branches: `./console src:changeBranch --git --branch <branch>` does th
 `--git`: after a checkout by hand), submodule update, then pull of the images, composer install, npm install,
 webpack restart (recreates the containers) and cache clear in one go (`--nonpm` skips npm, `--no-pull` the pull).
 The dev web image is selected per branch (`main` → `tinegroupware/dev:main-8.5`, see `$imageMap` in
-`cli/Commands/Docker/DockerCommand.php`). The dataset follows the profile, see "Datasets" (data mode `single`:
-reinstall, `--demodata`).
+`cli/Commands/Docker/DockerCommand.php`). The dataset follows the profile, see "Datasets"; `--reinstall` /
+`--demodata` drop it and install it again (with demo data).
 
 ## Source tooling (runs in a container against your checkout)
 
@@ -780,8 +784,9 @@ client has its own module, so only the client you actually use is started:
 | `aicoding-opencode`     | opencode server (`opencode`)                          |
 | `githubctl`             | GitHub MCP server `githubctl` (optional, see GitHub below) |
 
-The profile `ai` of `.pullup.yml` has them (`./console docker:up -d --profile ai`), together with the data mode
-`single`: every `change_branch` drops the dataset and installs it again (see "Datasets"). Or in an own profile:
+The profile `ai` of `.pullup.yml` has them (`./console docker:up -d --profile ai`), together with one dataset that
+every `change_branch` drops and installs again (`data: {mode: single, reinstall: true}`, see "Datasets"). Or in an
+own profile:
 
 ~~~yaml
 composeFiles: [..., aicoding, aicoding-claude-code]
@@ -795,7 +800,7 @@ reachable in the internal network `devctl-net`):
 
 | tool              | does                                                                                 |
 |-------------------|--------------------------------------------------------------------------------------|
-| `change_branch`   | `./console src:changeBranch [--demodata]` for the branch checked out (the client does the checkout) |
+| `change_branch`   | `./console src:changeBranch [--reinstall] [--demodata]` for the branch checked out (the client does the checkout) |
 | `up`              | `./console docker:up -d`                                                             |
 | `restart_webpack` | `./console docker:webpackrestart`                                                    |
 | `exec`            | `sh -c <command>` in `web` or `e2etests` (tests, tine cli, ...)                      |

@@ -75,11 +75,10 @@ with the MR specifics:
 3. **Apply the branch to the stack:** devctl `change_branch` (pull of the images, composer, npm, webpack, cache,
    dataset). Takes minutes. Without it the stack runs the new code against the database of the previous branch:
    login hangs, tests fail for no reason.
-4. **Database:** data mode `single` (line `Dataset: ...` of `change_branch`, profile `ai`): `change_branch` installed
-   it fresh, `change_branch` `demodata: true` if tests need demo data and the profile doesn't create it. Data
-   mode `branch`: `tine_console` `reinstall` (or `install` for a dataset never installed before), plus `demodata` -
-   reinstall drops the data of that dataset, fine for MR branches, ask before doing it on the user's own working
-   branch.
+4. **Database:** the line `Dataset: ...` of `change_branch` says whether it reinstalled (profile `ai`: on every
+   change). Otherwise `change_branch` with `reinstall: true` (or `tine_console` `install` for a dataset never
+   installed before); `demodata: true` if tests need demo data (includes the reinstall). Reinstall drops the data
+   of that dataset - fine for MR branches, ask before doing it on the user's own working branch.
 5. **Run tests:** PHPUnit via `tine_console` `test` (e.g. `args: ["Admin_Controller_SchedulerTaskTest"]`), e2e tests
    via `exec` in `e2etests` (`npm test src/test/...`), see the skills `phpunit` and `e2etests` of the tine repo. Only the
    tests the change needs, the full suites run in the CI (skill `contributing`, "Which tests to run"). For a quick check of

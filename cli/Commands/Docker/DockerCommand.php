@@ -132,7 +132,7 @@ class DockerCommand extends BaseCommand
 
     /**
      * settings of the datasets (profile setting "data"): mode branch (one dataset per branch, default) or single (one
-     * dataset, src:changeBranch reinstalls it every time), name and demodata (mode single)
+     * dataset: name), reinstall / demodata (defaults of src:changeBranch --reinstall / --demodata)
      */
     public function dataConfig(): array
     {
