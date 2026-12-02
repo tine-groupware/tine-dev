@@ -1,0 +1,28 @@
+# Taiga user stories of one project (TAIGA_URL, e.g. https://taiga.example.org/project/my-project), see
+# dockerfiles/taigactl/taigactl.php. The credentials (TAIGA_USERNAME / TAIGA_PASSWORD or TAIGA_TOKEN of .env, see
+# README "Settings and tokens") stay here, clients get http://taigactl:3005/mcp with
+# "Authorization: Bearer ${MCP_AUTH_TOKEN}".
+
+services:
+  taigactl:
+    # dockerfiles/taigactl, built by the CI (tag taigactl-image-<version>)
+    image: ghcr.io/tine-groupware/tine-dev/taigactl:1.0.0
+    container_name: taigactl
+    restart: unless-stopped
+    environment:
+      TAIGACTL_TOKEN: "${MCP_AUTH_TOKEN}"
+      TAIGA_URL: "${TAIGA_URL:-}"
+      # default <TAIGA_URL host>/api/v1, e.g. https://api.taiga.io/api/v1 for tree.taiga.io
+      TAIGA_API_URL: "${TAIGA_API_URL:-}"
+      TAIGA_USERNAME: "${TAIGA_USERNAME:-}"
+      TAIGA_PASSWORD: "${TAIGA_PASSWORD:-}"
+      TAIGA_TOKEN: "${TAIGA_TOKEN:-}"
+    networks:
+      - devctl-net
+      # the Taiga server
+      - external_network
+
+networks:
+  # only AI coding clients + devctl belong here
+  devctl-net:
+    internal: true
