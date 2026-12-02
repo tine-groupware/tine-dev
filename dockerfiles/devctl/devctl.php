@@ -31,8 +31,8 @@ function tools(): array
             'name' => 'change_branch',
             'description' => 'Apply the branch currently checked out in the tine repo (do the git checkout yourself'
                 . ' first): pull of the images, composer install, npm install, restart of the containers, cache clear'
-                . ' (./console src:changeBranch). Takes minutes. The line "Dataset: <prefix> (data mode ...[,'
-                . ' reinstall])" of the output: with reinstall the dataset was dropped and installed again (the'
+                . ' (./console src:changeBranch). Takes minutes. The line "Dataset: <prefix> [(reinstall ...)]" of the'
+                . ' output: with reinstall the dataset was dropped and installed again (the'
                 . ' profile of the user may do that on every change), else it is used as it is - one never installed'
                 . ' needs tine_console install (and demodata).',
             'inputSchema' => [

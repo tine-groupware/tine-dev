@@ -22,12 +22,11 @@ class ChangeBranchCommand extends TineCommand {
             ->setDescription('change dev branch in a running dev system')
             ->setHelp(<<<'HELP'
 Applies the branch to the stack: images (pulled), submodules, composer install, npm install, restart of the
-containers, cache clear. The dataset (table prefix) follows the profile setting "data" (see README "Datasets"):
-mode branch (default) - the dataset of the branch, or the one selected with data:use; mode single - one dataset.
+containers, cache clear. Which dataset (table prefix) the stack uses: see README "Datasets" and data:list.
 
---reinstall drops the dataset and installs it again, --demodata (includes --reinstall) creates demo data after the
-install - in every data mode. The profile settings data.reinstall / data.demodata turn them on by default (profile ai:
-reinstall on every branch change).
+--reinstall drops that dataset and installs it again, --demodata (includes --reinstall) also creates demo data.
+Without them the dataset is used as it is. The profile settings data.reinstall / data.demodata turn them on by
+default (profile ai: reinstall on every branch change).
 HELP
             )
         ;
@@ -78,8 +77,8 @@ HELP
         $data = $this->dataConfig();
         $demodata = $input->getOption('demodata') || !empty($data['demodata']);
         $reinstall = $demodata || $input->getOption('reinstall') || !empty($data['reinstall']);
-        $io->info("Dataset: {$this->_getTablePrefix()} (data mode {$data['mode']}"
-            . ($reinstall ? ', reinstall' . ($demodata ? ' with demo data' : '') : '') . ')');
+        $io->info("Dataset: {$this->_getTablePrefix()}"
+            . ($reinstall ? ' (reinstall' . ($demodata ? ' with demo data' : '') . ')' : ''));
 
         // new images with updates are pushed under the same tag, and another major branch might use other images
         if (!$input->getOption('no-pull')) {

@@ -32,7 +32,7 @@ Always in this order, each step finished before the next:
 3. **Apply the branch to the stack:** devctl `change_branch` (pull of the images, submodules, composer, npm, webpack,
    cache, dataset). Takes minutes - wait for the result. Without it the stack runs the new code against the
    database of the previous branch: login hangs, tests fail for no reason.
-4. **Database:** the line `Dataset: <prefix> (data mode ...[, reinstall])` of `change_branch` tells how the db is
+4. **Database:** the line `Dataset: <prefix> [(reinstall ...)]` of `change_branch` tells how the db is
    handled:
    * `reinstall` (profile `ai` does it on every change): the dataset was dropped and installed again (with demo data
      if the line says so) - all data of before is gone, nothing to do

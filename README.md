@@ -122,8 +122,8 @@ The profile setting `data` selects how datasets are used:
   branch. A dataset not installed yet needs `./console tine:install`.
 + `mode: single`: one dataset (`name`, default `tine`) for all branches.
 
-`./console src:changeBranch --reinstall` drops the dataset and installs it again, `--demodata` (includes
-`--reinstall`) also creates demo data - in every data mode. The profile settings `reinstall` / `demodata` turn them
+Independent of which dataset is used: `./console src:changeBranch --reinstall` drops it and installs it again,
+`--demodata` (includes `--reinstall`) also creates demo data. The profile settings `reinstall` / `demodata` turn them
 on by default: the profile `ai` reinstalls on every branch change - no old data, no update problems.
 
 ~~~yaml
