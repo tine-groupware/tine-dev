@@ -425,6 +425,15 @@ class DockerCommand extends BaseCommand
         $this->ignoreTineConfig = array_key_exists('ignoreConfig', $conf) && $conf['ignoreConfig'];
 
         if (array_key_exists('composeFiles', $conf)) {
+            // xdebug-mac was replaced by xdebug + macos (added below on macOS)
+            if (in_array('xdebug-mac', $conf['composeFiles'], true)) {
+                $io->getErrorStyle()->note('module "xdebug-mac" is gone, using "xdebug" (and "macos" on macOS) -'
+                    . " update {$this->configName()}");
+                $conf['composeFiles'] = array_values(array_unique(array_map(
+                    fn($name) => $name === 'xdebug-mac' ? 'xdebug' : $name, $conf['composeFiles'])));
+            }
+            // on macOS always, added below
+            $conf['composeFiles'] = array_values(array_diff($conf['composeFiles'], ['macos']));
             foreach ($conf['composeFiles'] as $compose) {
                 $filename = 'compose/' . $compose . '.yml';
                 if (file_exists($filename)) {
@@ -456,6 +465,12 @@ class DockerCommand extends BaseCommand
         if ($aiClients && !in_array('aicoding', $this->composeNames)) {
             $io->error($this->configName() . ': "' . implode('", "', $aiClients) . '" requires "aicoding" in composeFiles');
             exit();
+        }
+
+        if (self::isMacOs()) {
+            // host.docker.internal for xdebug etc., see compose/macos.yml
+            $this->composeNames[] = 'macos';
+            $this->composeFiles[] = 'compose/macos.yml';
         }
 
         if (!in_array('build', $this->composeNames) && !in_array('src-volumes', $this->composeNames)) {
@@ -561,6 +576,7 @@ class DockerCommand extends BaseCommand
             $env['TINE20_DIR'] = $this->getSrcRoot();
             $env['TINE_DEV_USER'] = self::hostUser();
             $env['TINE_DEV_ARM64'] = self::isArm64() ? '1' : '0';
+            $env['TINE_DEV_MACOS'] = self::isMacOs() ? '1' : '0';
 
             $env['IMAGE_SUFFIX'] = self::isArm64() ? '-arm64' : '';
             $env['TINE20_DATABASE_TABLEPREFIX'] = $this->_getTablePrefix();

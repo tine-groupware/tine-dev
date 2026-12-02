@@ -428,6 +428,9 @@ open Xdebug port in PhpStorm
     
 if you have a different IP, you might need to use the XDEBUG_CONFIG env vars in docker-compose.yml
 
+On macOS `./console` adds the module `macos` on its own (`compose/macos.yml`): xdebug connects to
+`host.docker.internal` instead of `172.24.0.1` - use the module `xdebug` as on Linux (`xdebug-mac` is gone).
+
 ## Debugging with vscode:
 You will need to install the "PHP Debug" extension by xdebug. The launch configuration to listen for xdebug connection, is already configured in this repo. Just start listening with "Listen for Xdebug".
 

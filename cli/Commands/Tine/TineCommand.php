@@ -52,7 +52,7 @@ class TineCommand extends DockerCommand
 
     public function tineInstall($io, $inputOptions) {       
         if(empty($inputOptions)) {
-            if ($this->active('mailstack') || $this->active('mailstack-mac')) {
+            if ($this->active('mailstack')) {
                 $this->mailstackInit($io);
                 $this->mailstackReset($io);
             }
@@ -100,7 +100,7 @@ class TineCommand extends DockerCommand
         passthru($this->getComposeString() . ' exec -T --user tine20 web sh -c "cd /usr/share/tine20 && php setup.php --uninstall "'
             . implode(" ", $inputOptions ?? []), $result_code);
 
-        if ($this->active('mailstack') || $this->active('mailstack-mac')) {
+        if ($this->active('mailstack')) {
             if (empty($inputOptions)) {
                 $this->mailstackReset($io);
             } else {

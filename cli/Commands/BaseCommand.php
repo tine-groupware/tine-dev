@@ -84,6 +84,18 @@ class BaseCommand extends Command
     }
 
     /**
+     * TINE_DEV_MACOS=1/0 overrides it for ./console running in a container (devctl: Linux)
+     */
+    public static function isMacOs(): bool
+    {
+        $override = getenv('TINE_DEV_MACOS');
+        if ($override !== false && $override !== '') {
+            return $override === '1';
+        }
+        return PHP_OS_FAMILY === 'Darwin';
+    }
+
+    /**
      * TINE_DEV_ARM64=1/0 overrides it for ./console running in a container (uname: aarch64 instead of arm64)
      */
     public static function isArm64(): bool
