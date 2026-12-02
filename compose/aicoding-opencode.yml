@@ -28,6 +28,8 @@ services:
       #- ./configs/opencode/share:/home/opencode/.local/share/opencode:ro
       # logs of the web container (tine log as JSON, PHP errors), see compose/aicoding.yml
       - tine20-logs:/workspace/logs:ro
+      # files of the devctl tools gitlab_artifact (job artifacts, e.g. screenshots) / gitlab_upload (images for MRs)
+      - ./data/gitlab-files:/workspace/gitlab-files
     labels:
       - "traefik.enable=true"
       - "traefik.http.routers.opencode.rule=Host(`opencode.${DOMAIN_SUFFIX:-local.tine-dev.de}`)"

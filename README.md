@@ -808,6 +808,8 @@ reachable in the internal network `devctl-net`):
 | `exec`            | `sh -c <command>` in `web` or `e2etests` (tests, tine cli, ...)                      |
 | `tine_console`    | `./console tine:<install\|demodata\|clearcache\|test\|...> [args]`                    |
 | `data_list` / `data_use` / `data_drop` / `cleanup` | `./console data:list`, `data:use <name>\|--reset`, `data:drop --force <names>`, `cleanup --force [--data\|--caches\|--all]` (see "Datasets"), names validated |
+| `gitlab_artifact` | one file of the artifacts of a job (e.g. a screenshot of a failed e2e test) into `data/gitlab-files` (`/workspace/gitlab-files` in the clients), max 20 MB |
+| `gitlab_upload`   | an image (png, jpeg, gif, webp, max 10 MB) of `data/gitlab-files` to a project, returns its markdown for MR descriptions / notes; no symlinks, the content has to be an image |
 | `lang_helper`     | `./console src:langHelper` for an app (mode `update` / `pot` / `potmerge` / `mo` / `statistics`, optional `language`), only validated values are passed |
 | `ps`, `logs`      | container status, log tail of a service (tine/PHP logs of web: `/workspace/logs`, below) |
 | `push`            | push the checked out branch to `origin`, only `pu/<DEVCTL_DEVELOPER>/...`, optionally force with lease |
@@ -862,14 +864,15 @@ experiment status there) and prints the `.env` lines. By hand: avatar → Prefer
 
 | token | permissions (fine-grained, API name) | not |
 |-------|--------------------------------------|-----|
-| `GITLAB_ACCESS_TOKEN` | Project: Read (`read_project`); Code, Repository, Commit: Read (`read_code`, `read_repository`, `read_commit`: file contents, commits); Merge Request: Create, Read, Update (MRs, threads, resolve threads, new MRs); Work Item: Create, Read (`create_work_item`: plain MR comments, `create_merge_request_note` - threads work without it); Pipeline: Read (pipelines, their jobs); Job: Read (job logs); Job Artifact: Read (e.g. test reports, screenshots) | repository write, delete, admin |
+| `GITLAB_ACCESS_TOKEN` | Project: Read (`read_project`); Code, Repository, Commit: Read (`read_code`, `read_repository`, `read_commit`: file contents, commits); Merge Request: Create, Read, Update (MRs, threads, resolve threads, new MRs); Work Item: Create, Read (`create_work_item`: plain MR comments, `create_merge_request_note` - threads work without it); Pipeline: Read (pipelines, their jobs); Job: Read (job logs); Job Artifact: Read (e.g. test reports, screenshots - devctl `gitlab_artifact`); Markdown Upload: Create, Read (`create_markdown_upload`, `read_markdown_upload`: images for MR descriptions - devctl `gitlab_upload`) | repository write, delete, admin |
 | `GITLAB_GIT_TOKEN` | Project: Read; Code: Read, Download, Push (`read_code`, `download_code`, `push_code`: git clone, fetch and push over https); Repository: Read; Merge Request: Read | everything else |
 
 The permission names may differ between gitlab versions (the list: GraphQL query `accessTokenPermissions`); gitlab
 names a missing permission in its 403 answer (e.g. `insufficient_granular_scope` ... `[Job: Read]` when reading a
 job log without it). Without fine-grained tokens: `GITLAB_GIT_TOKEN` needs the scopes `read_repository` and
 `write_repository`, gitlab-mcp `api` (which allows much more - prefer fine-grained tokens). After changing a token:
-`docker compose up -d gitlab-mcp` resp. `docker compose up -d devctl` (both are not recreated by `./console docker:up`).
+`docker compose up -d gitlab-mcp devctl` (devctl uses `GITLAB_ACCESS_TOKEN` too, for `gitlab_artifact` /
+`gitlab_upload`; `GITLAB_GIT_TOKEN` only devctl; both are not recreated by `./console docker:up`).
 
 **Push:** the token stays in devctl, the client never sees it (git gets it via askpass from the environment).
 devctl pushes the checked out branch `pu/<DEVCTL_DEVELOPER>/...` to `DEVCTL_GIT_REMOTE`, only via https and only if

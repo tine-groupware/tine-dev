@@ -25,7 +25,8 @@ In the tine-dev AI coding setup the client has no docker access and no git crede
   for the jobs of a pipeline). A plain MR comment (`create_merge_request_note`) needs `[Work Item: Create]` -
   without it, post the same text as a thread (`create_merge_request_thread`).
 * **devctl**: `fetch`, `push`, `change_branch`, `tine_console`, `exec` (web, e2etests), `up`, `restart_webpack`,
-  `ps`, `logs`, `data_list` (datasets; `data_use`, `data_drop`, `cleanup` only when the user asks, see skill `coding`).
+  `ps`, `logs`, `data_list` (datasets; `data_use`, `data_drop`, `cleanup` only when the user asks, see skill `coding`),
+  `gitlab_artifact` (a file of job artifacts, e.g. a screenshot), `gitlab_upload` (an image for an MR description).
 
 ### Missing or insufficient gitlab tokens
 
@@ -120,7 +121,12 @@ With the tools here:
    changes: `git update-index --refresh`, then `git rebase --continue` (stale index stat on the mount).
 2. **Failing test:** `list_pipeline_jobs` (`scope: failed`), `get_pipeline_job_output` (`offset` counts from the end
    of the log - the e2e summary is in the last ~120 lines) or `get_pipeline_test_report` (with `jmespath`, e.g.
-   `test_suites[].test_cases[?status=='failed'].name`). Artifacts (screenshots) come back as text - not usable.
+   `test_suites[].test_cases[?status=='failed'].name`). Artifacts (e.g. screenshots of failed e2e tests): devctl
+   `gitlab_artifact` (project, job id, path in the artifacts - from the job log) saves the file in
+   `/workspace/gitlab-files`, then Read it (gitlab-mcp returns binary artifacts as text - not usable). Screenshots of
+   failed e2e tests: `tests/e2etests/screenshots/Error/<test name>` + page index + `.png` (tine `setupTests.js`), the
+   test name with every run of non-alphanumeric chars as `_`, from the `●` lines of the log (`● Crew scheduling ›
+   save changes` -> `Crew_scheduling_save_changes1.png`, index 1: the first tab is empty and skipped).
 3. **Other pipelines** of the target branch / other MRs: `list_pipelines`, `list_merge_request_pipelines`.
 4. **Reproduce** the race with a temporary e2e test / puppeteer script via `exec` in `e2etests` (never commit it,
    always `afterAll(() => lib.closeBrowser())` - otherwise jest doesn't exit and `exec` hangs until its timeout;

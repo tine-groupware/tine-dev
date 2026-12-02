@@ -10,12 +10,15 @@
     const projects = ['tine20/tine20', 'tine20/docker'];
     const days = 180;
     const tokens = {
-        // gitlab-mcp: MRs, review threads and notes, task board issues, pipelines, job logs and artifacts, file contents
+        // gitlab-mcp: MRs, review threads and notes, task board issues, pipelines, job logs and artifacts, file contents;
+        // devctl gitlab_artifact (job artifacts, e.g. screenshots) and gitlab_upload
         GITLAB_ACCESS_TOKEN: ['read_project', 'read_code', 'read_repository', 'read_commit',
             'read_merge_request', 'create_merge_request', 'update_merge_request',
             'read_work_item', 'create_work_item',
             'update_work_item', 'read_label', // task board (skill board): move issues between label columns
-            'read_pipeline', 'read_job', 'read_job_artifact'],
+            'read_pipeline', 'read_job', 'read_job_artifact',
+            // devctl gitlab_upload: images (e.g. screenshots) for MR descriptions and notes
+            'create_markdown_upload', 'read_markdown_upload'],
         // git over https: devctl tools fetch and push (download_code: clone / fetch / git archive)
         GITLAB_GIT_TOKEN: ['read_project', 'read_code', 'download_code', 'read_repository', 'push_code', 'read_merge_request'],
     };
@@ -35,9 +38,6 @@
         return json.data;
     };
 
-    const ids = [];
-    for (const fullPath of projects) {
-        const {project} = await gql('query($p: ID!) { project(fullPath: $p) { id } }', {p: fullPath});
     // all permission names must exist in this gitlab - otherwise a typo or a renamed permission fails late
     const known = new Set((await gql('{ accessTokenPermissions { name } }')).accessTokenPermissions.map((p) => p.name));
     const unknown = [...Object.values(tokens), ...Object.values(userPermissions)].flat().filter((p) => !known.has(p));
@@ -46,6 +46,9 @@
             + ' { accessTokenPermissions { name } } for the names');
     }
 
+    const ids = [];
+    for (const fullPath of projects) {
+        const {project} = await gql('query($p: ID!) { project(fullPath: $p) { id } }', {p: fullPath});
         if (!project) throw new Error('project not found or no access: ' + fullPath);
         ids.push(project.id);
     }

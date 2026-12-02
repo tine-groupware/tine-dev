@@ -83,6 +83,8 @@ services:
       # security reports to turn into draft advisories (skill security-advisories), read-only. data/ is gitignored -
       # never put reports anywhere else in tine-dev (public repo)
       - ./data/advisories:/workspace/advisories:ro
+      # files of the devctl tools gitlab_artifact (job artifacts, e.g. screenshots) / gitlab_upload (images for MRs)
+      - ./data/gitlab-files:/workspace/gitlab-files
     networks:
       - internal_network
       - external_network
