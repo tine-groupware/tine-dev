@@ -2,7 +2,7 @@
 # 100% fresh local dev environment:
 #   ./scripts/fresh-dev.sh                      (full wipe: images + state + dep caches)
 #   KEEP_IMAGES=1 ./scripts/fresh-dev.sh        (state wipe only, keeps images, faster)
-#   KEEP_PULLUP=1 ./scripts/fresh-dev.sh        (leaves pullup.json untouched)
+#   KEEP_PULLUP=1 ./scripts/fresh-dev.sh        (leaves pullup.yml / pullup.json and the selected profile untouched)
 #   TINE_INSTALL_LOGS=1 ./scripts/fresh-dev.sh  (outputs tine:install logs)
 
 set -euo pipefail
@@ -41,10 +41,13 @@ else
 fi
 
 if [ "${KEEP_PULLUP:-0}" != "1" ]; then
-  step "[5/8] Resetting compose modules to dev defaults (pullup.json)"
-  cp .pullup.json pullup.json
+  step "[5/8] Resetting to the profile default of .pullup.yml (pullup.yml / pullup.json -> *.bak, no profile / dataset selected)"
+  for f in pullup.yml pullup.json; do
+    if [ -f "$f" ]; then mv "$f" "$f.bak"; fi
+  done
+  rm -f data/state.json
 else
-  step "[5/8] Skipped pullup.json reset (KEEP_PULLUP=1)"
+  step "[5/8] Skipped pullup.yml / pullup.json reset (KEEP_PULLUP=1)"
 fi
 
 step "[6/8] Starting stack in detached mode"

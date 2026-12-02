@@ -38,7 +38,35 @@ class DockerUpCommand extends DockerCommand
                 InputOption::VALUE_NONE,
                 'start docker with the default containers'
             )
+            ->addOption(
+                'profile',
+                'p',
+                InputOption::VALUE_REQUIRED,
+                'profile of pullup.yml / .pullup.yml to use, kept for the next commands (default: the selected one, else "default")'
+            )
+            ->addOption(
+                'no-pull',
+                null,
+                InputOption::VALUE_NONE,
+                'do not pull the images (e.g. offline)'
+            )
         ;
+    }
+
+    protected function beforeInitCompose(InputInterface $input, ConsoleStyle $io): void
+    {
+        $profile = $input->getOption('profile');
+        if ($profile !== null && $profile !== '') {
+            try {
+                $this->pullup()->selectProfile($profile);
+            } catch (\RuntimeException $e) {
+                $io->error($e->getMessage());
+                exit(1);
+            }
+        }
+        if ($this->pullup()->activeProfile() !== null) {
+            $io->info('Profile: ' . $this->pullup()->activeProfile());
+        }
     }
 
     protected function execute(InputInterface $input, OutputInterface $output)
@@ -46,8 +74,8 @@ class DockerUpCommand extends DockerCommand
         parent::execute($input, $output);
         $io = new ConsoleStyle($input, $output);
 
-        if ($input->getOption('default') && is_file('pullup.json')) {
-            $io->info('default options does nothing, if you want to delete your pullup.json file do it yourself!');
+        if ($input->getOption('default')) {
+            $io->info('option --default does nothing, use --profile default');
         }
 
         $inputContainer = $input->getArgument('container');
@@ -58,6 +86,11 @@ class DockerUpCommand extends DockerCommand
         $this->anotherConfig($io);
 
         $this->set_up_tls_certs($io);
+
+        // also before composer / npm install, they run in the images of web / webpack
+        if (!$input->getOption('no-pull')) {
+            $this->pullImages($io);
+        }
 
         // composer install, npm install and icon-set init are getting baked into the image during build mode, so skip if applicable.
         if (!$this->active('build')) {

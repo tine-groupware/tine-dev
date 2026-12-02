@@ -7,7 +7,7 @@ its supporting services locally.
 ## Read this first
 
 Before doing environment work (starting/debugging the stack, building the simulated-production
-image, editing `compose/*.yml` or `pullup.json`, or diagnosing install / license / "trial" banner
+image, editing `compose/*.yml` or the profiles (`.pullup.yml` / `pullup.yml`), or diagnosing install / license / "trial" banner
 problems), read the project skill:
 
 **[.agents/skills/tine-dev-env/SKILL.md](.agents/skills/tine-dev-env/SKILL.md)**
@@ -17,8 +17,9 @@ targets, the Tine license mechanism, and common pitfalls.
 
 ## Quick orientation
 - `./console` — list/run all commands (`docker:up`, `tine:install`, `src:build`, ...).
-- `pullup.json` — which `compose/*.yml` files are active (dev default: `webpack, mailstack, xdebug,
-  spam, clamav`; prod-sim: `build, mailstack, spam, clamav`).
+- `.pullup.yml` / `pullup.yml` (own, not committed) — profiles: which `compose/*.yml` files are active and how
+  datasets (table prefixes) are used; `docker:up --profile <name>` selects one (README "pullup.yml", "Datasets").
+  The legacy `pullup.json` is used as long as there is no `pullup.yml`.
 - `tine20` — symlink to the Tine 2.0 source checkout (CI Dockerfile + license file live there).
 - Two modes: **dev** (source bind-mounted, DEVELOPMENT mode, xdebug, webpack) and **prod-sim**
   (locally built release image via `./console src:build`, RELEASE mode, no xdebug).

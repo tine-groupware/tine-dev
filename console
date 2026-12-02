@@ -17,6 +17,12 @@ use App\Commands\Docker\DockerLogCommand;
 use App\Commands\Docker\DockerWebpackRestartCommand;
 use App\Commands\Docker\DockerGenerateCertCommand;
 use App\Commands\Docker\DockerCheckMountsCommand;
+use App\Commands\Docker\PullupMigrateCommand;
+
+use App\Commands\Data\DataListCommand;
+use App\Commands\Data\DataUseCommand;
+use App\Commands\Data\DataDropCommand;
+use App\Commands\Data\CleanupCommand;
 
 use App\Commands\Tine\TineInstallCommand;
 use App\Commands\Tine\TineUninstallCommand;
@@ -84,5 +90,12 @@ $app->add(new ComposerCommand());
 $app->add(new NpmCommand());
 $app->add(new NpmInstallCommand());
 $app->add(new LangHelperCommand());
+
+//Data Commands
+$app->add(new DataListCommand());
+$app->add(new DataUseCommand());
+$app->add(new DataDropCommand());
+$app->add(new CleanupCommand());
+$app->add(new PullupMigrateCommand());
 
 $app->run();

@@ -29,8 +29,8 @@ with the release app (compiled JS bundles, compiled translations, RELEASE mode)
 baked into /usr/share/tine20.
 
 After a successful build, add "build" (and remove "webpack" and "xdebug") to
-composeFiles in pullup.json, then run ./console docker:up.
-A custom --tag is persisted to pullup.json automatically.
+composeFiles of the profile (pullup.yml), then run ./console docker:up.
+A custom --tag is persisted to pullup.yml (pullup.json) automatically.
 
 Examples:
   ./console src:build
@@ -107,7 +107,7 @@ HELP
         $this->updateConfig($io, ['builtImage' => $tag]);
 
         if (!in_array('build', $this->composeNames)) {
-            $io->comment('next: add "build" (and remove "webpack" and "xdebug") to composeFiles in pullup.json, then run ./console docker:up');
+            $io->comment('next: add "build" (and remove "webpack" and "xdebug") to composeFiles of the profile (pullup.yml), then run ./console docker:up');
         }
 
         // TODO: Install Tine here? -> see compose/build.yml -> TINE20_INSTALL variable.

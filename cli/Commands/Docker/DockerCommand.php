@@ -4,6 +4,8 @@ namespace App\Commands\Docker;
 
 use App\Commands\BaseCommand;
 use App\ConsoleStyle;
+use App\Pullup;
+use App\State;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Console\Input\InputArgument;
@@ -16,6 +18,8 @@ class DockerCommand extends BaseCommand
     protected $ignoreTineConfig;
     protected $skipBranchOption = false;
     protected $tablePrefix = null;
+    private ?Pullup $pullup = null;
+    private ?State $state = null;
     protected $homeDir = null;
     protected array $composeCommand = ['docker', 'compose'];
 
@@ -89,7 +93,8 @@ class DockerCommand extends BaseCommand
                 'branch',
                 'b',
                 InputArgument::OPTIONAL,
-                'tine branch you want to run (e.g. --branch 2026.11, default: current branch)'
+                'tine branch (code) you want to run (e.g. --branch 2026.11, default: current branch): images, major'
+                . ' branch, npm cache. The dataset is selected independently (data:use)'
             );
         }
     }
@@ -106,7 +111,57 @@ class DockerCommand extends BaseCommand
 
         parent::execute($input, $output);
 
+        // before the compose env is computed (once per run): commands selecting a profile / dataset
+        $this->beforeInitCompose($input, $io);
         $this->initCompose($io);
+    }
+
+    protected function beforeInitCompose(InputInterface $input, ConsoleStyle $io): void
+    {
+    }
+
+    public function state(): State
+    {
+        return $this->state ??= new State($this->baseDir);
+    }
+
+    public function pullup(): Pullup
+    {
+        return $this->pullup ??= new Pullup($this->baseDir, $this->state());
+    }
+
+    /**
+     * settings of the datasets (profile setting "data"): mode branch (one dataset per branch, default) or single (one
+     * dataset, src:changeBranch reinstalls it every time), name and demodata (mode single)
+     */
+    public function dataConfig(): array
+    {
+        $data = $this->getComposeConf()['data'] ?? [];
+        $data = is_array($data) ? $data : [];
+        $data['mode'] = ($data['mode'] ?? 'branch') === 'single' ? 'single' : 'branch';
+        return $data;
+    }
+
+    /**
+     * name of a dataset: the table prefix without "_" (also the prefix of the redis keys and the files dir)
+     */
+    public static function validDatasetName(string $name): bool
+    {
+        // tine: table prefix at most 10 chars incl. "_" (Setup_Controller::MAX_DB_PREFIX_LENGTH)
+        return (bool)preg_match('/^[A-Za-z0-9]{1,9}$/', $name);
+    }
+
+    /**
+     * pull the images of the stack: their tags stay the same, new images with updates are pushed under the same tag.
+     * Local images (src:build, a locally built devctl) can't be pulled, that's no error.
+     */
+    public function pullImages(ConsoleStyle $io): void
+    {
+        $io->infoWithTime('Pulling images ...');
+        passthru($this->getComposeString() . ' pull --quiet --ignore-buildable --ignore-pull-failures', $result_code);
+        if (0 !== $result_code) {
+            $io->warning('pulling the images failed (offline?), the local images are used');
+        }
     }
 
     /**
@@ -285,6 +340,15 @@ class DockerCommand extends BaseCommand
     public function initCompose(ConsoleStyle $io)
     {
         $conf = $this->getComposeConf();
+        static $noted = false;
+        if (!$noted) {
+            $noted = true;
+            foreach ($this->pullup()->notes() as $note) {
+                // stderr: the output of docker:composestring is eval'ed
+                $io->getErrorStyle()->note($note);
+            }
+        }
+        $conf['composeFiles'] = $conf['composeFiles'] ?? [];
         $this->composeCommand = in_array('mutagen', $conf['composeFiles']) ? ['mutagen-compose'] : $this->composeCommand;
         $this->composeFiles = ['docker-compose.yml'];
         if (file_exists('.env')) {
@@ -300,30 +364,30 @@ class DockerCommand extends BaseCommand
                     $this->composeNames[] = $compose;
                     $this->composeFiles[] = $filename;
                 } else {
-                    $io->error("pullup.json declares '$compose', but '$filename' file is missing");
+                    $io->error("{$this->configName()} declares '$compose', but '$filename' file is missing");
                     exit();
                 }
             }
         }
 
         if (in_array('build', $this->composeNames) && in_array('src-volumes', $this->composeNames)) {
-            $io->error('pullup.json should not contain "build" and "src-volumes" at the same time');
+            $io->error($this->configName() . ': "build" and "src-volumes" must not be used at the same time');
             exit();
         }
 
         if (in_array('build', $this->composeNames) && $this->composeNames[0] !== 'build') {
-            $io->error('"build" should be the first compose file in pullup.json');
+            $io->error('"build" should be the first compose file in ' . $this->configName());
             exit();
         }
 
         if (in_array('src-volumes', $this->composeNames) && $this->composeNames[0] !== 'src-volumes') {
-            $io->error('"src-volumes" should be the first compose file in pullup.json');
+            $io->error('"src-volumes" should be the first compose file in ' . $this->configName());
             exit();
         }
 
         $aiClients = array_filter($this->composeNames, fn($name) => str_starts_with($name, 'aicoding-'));
         if ($aiClients && !in_array('aicoding', $this->composeNames)) {
-            $io->error('pullup.json: "' . implode('", "', $aiClients) . '" requires "aicoding" in composeFiles');
+            $io->error($this->configName() . ': "' . implode('", "', $aiClients) . '" requires "aicoding" in composeFiles');
             exit();
         }
 
@@ -548,7 +612,7 @@ class DockerCommand extends BaseCommand
      * - bind mounts of the tine checkout are only allowed for the checkout root (see checkSrcVolume)
      * - missing directories of SRC_VOLUME sub paths are created (bind mounts did that on their own)
      * - docker socket, privileged mode, capabilities, devices and host namespaces only for trusted services
-     *   (pullup.json "trustedServices", default: traefik, devctl)
+     *   (pullup.yml / pullup.json "trustedServices", default: traefik, devctl)
      */
     public function assertSafeMounts(ConsoleStyle $io): void
     {
@@ -584,7 +648,7 @@ class DockerCommand extends BaseCommand
                             . " via the tine20-src volume (see compose/src-volumes.yml)";
                     }
                     if (!$isTrusted && preg_match('#(^|/)docker\.sock$#', $resolved)) {
-                        $errors[] = "$service: docker socket mount, add the service to pullup.json trustedServices";
+                        $errors[] = "$service: docker socket mount, add the service to trustedServices (pullup.yml / pullup.json)";
                     }
                 } elseif ($type === 'volume' && ($volumes[$source]['name'] ?? '') === self::SRC_VOLUME) {
                     $subPath = $mount['volume']['subpath'] ?? '';
@@ -599,12 +663,12 @@ class DockerCommand extends BaseCommand
             }
             foreach (['privileged', 'cap_add', 'devices', 'security_opt'] as $key) {
                 if (!empty($def[$key])) {
-                    $errors[] = "$service: $key, add the service to pullup.json trustedServices";
+                    $errors[] = "$service: $key, add the service to trustedServices (pullup.yml / pullup.json)";
                 }
             }
             foreach (['pid', 'ipc', 'userns_mode', 'network_mode', 'uts', 'cgroup'] as $key) {
                 if (($def[$key] ?? '') === 'host') {
-                    $errors[] = "$service: $key: host, add the service to pullup.json trustedServices";
+                    $errors[] = "$service: $key: host, add the service to trustedServices (pullup.yml / pullup.json)";
                 }
             }
         }
@@ -666,39 +730,71 @@ class DockerCommand extends BaseCommand
         return rtrim($real, '/') . $rest;
     }
 
+    /**
+     * table prefix of the dataset (also prefix of the redis keys and name of the files dir), in this order:
+     * - profile setting data.mode single: data.name (default "tine")
+     * - selected with data:use
+     * - tine20.tableprefix of cli/config.yml (legacy)
+     * - derived from the branch, see branchDatasetName()
+     */
     protected function _getTablePrefix(): string
     {
-        return $this->tablePrefix ?? substr(str_replace(['.', '/', '-'], '', $this->branch),0,7) . '_';
+        $data = $this->dataConfig();
+        if ($data['mode'] === 'single') {
+            $name = (string)($data['name'] ?? 'tine');
+            if (!self::validDatasetName($name)) {
+                exit("[ERROR] invalid data.name '$name' in {$this->configName()} (letters, digits, at most 9 chars)" . PHP_EOL);
+            }
+            return "{$name}_";
+        }
+        $name = $this->state()->get('dataset');
+        if ($name !== null && self::validDatasetName($name)) {
+            return "{$name}_";
+        }
+        return $this->tablePrefix ?? self::branchDatasetName($this->branch) . '_';
+    }
+
+    /**
+     * dataset of a branch: its name without "pu/<user>/" (locally there is one developer, the user would take most of
+     * the 9 chars), lower case letters and digits only, the first 9 chars (tine allows 10 incl. "_"), e.g.
+     * pu/cw/hr-qualifications -> hrqualifi, 2026.11 -> 202611
+     */
+    public static function branchDatasetName(string $branch): string
+    {
+        $name = preg_replace('/[^a-z0-9]/', '', strtolower(preg_replace('#^pu/[^/]+/#i', '', $branch)));
+        return substr($name, 0, 9) ?: 'main';
+    }
+
+    /**
+     * name of the config for messages: the profile or pullup.json
+     */
+    public function configName(): string
+    {
+        $profile = $this->pullup()->activeProfile();
+        return $profile === null ? 'pullup.json' : "profile '$profile' (pullup.yml)";
     }
 
     public function updateConfig(ConsoleStyle $io, $updates)
     {
-        $conf = array_merge_recursive($this->getComposeConf(), $updates);
-        if (is_array($conf['composeFiles'] ?? null)) {
-            $conf['composeFiles'] = array_unique($conf['composeFiles']);
+        try {
+            $this->pullup()->update($updates);
+        } catch (\RuntimeException $e) {
+            $io->error($e->getMessage());
+            exit(1);
         }
-        $f = fopen($this->baseDir . '/pullup.json', 'w+');
-        fwrite($f, json_encode($conf, JSON_PRETTY_PRINT));
-        fclose($f);
 
         $this->initCompose($io);
     }
 
+    /**
+     * settings of the active profile (pullup.yml / .pullup.yml) or of pullup.json, see App\Pullup
+     */
     public function getComposeConf(): array
     {
-        $json = [];
-        if (is_file($this->baseDir . '/pullup.json')) {
-            $json = json_decode(file_get_contents($this->baseDir . '/pullup.json'), true);
-            if (is_null($json)) {
-                exit('[ERROR] "pullup.json" contains errors' . PHP_EOL . PHP_EOL);
-            }
-        } elseif (is_file($this->baseDir . '/.pullup.json')) {
-            $json = json_decode(file_get_contents($this->baseDir . '/.pullup.json'), true);
-            if (is_null($json)) {
-                exit('[ERROR] ".pullup.json" contains errors' . PHP_EOL . PHP_EOL);
-            }
+        try {
+            return $this->pullup()->config();
+        } catch (\RuntimeException $e) {
+            exit('[ERROR] ' . $e->getMessage() . PHP_EOL . PHP_EOL);
         }
-
-        return $json;
     }
 }

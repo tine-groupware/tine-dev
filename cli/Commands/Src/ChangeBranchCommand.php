@@ -6,12 +6,13 @@ use \Symfony\Component\Console\Input\ArrayInput;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Console\Input\InputOption;
-use App\Commands\Docker\DockerCommand;
 use App\Commands\Docker\DockerWebpackRestartCommand;
+use App\Commands\Tine\TineAwaitDbCommand;
 use App\Commands\Tine\TineClearCacheCommand;
+use App\Commands\Tine\TineCommand;
 use App\ConsoleStyle;
 
-class ChangeBranchCommand extends DockerCommand {
+class ChangeBranchCommand extends TineCommand {
 
     protected function configure()
     {
@@ -19,7 +20,14 @@ class ChangeBranchCommand extends DockerCommand {
 
         $this->setName('src:changeBranch')
             ->setDescription('change dev branch in a running dev system')
-            ->setHelp('')
+            ->setHelp(<<<'HELP'
+Applies the branch to the stack: images (pulled), submodules, composer install, npm install, restart of the
+containers, cache clear. The dataset (table prefix) follows the profile setting "data" (see README "Datasets"):
+
+- mode branch (default): the dataset of the branch, or the one selected with data:use - nothing is installed
+- mode single: the one dataset is dropped and installed again (with demo data if data.demodata or --demodata)
+HELP
+            )
         ;
         $this->addOption(
             'git',
@@ -33,6 +41,9 @@ class ChangeBranchCommand extends DockerCommand {
             InputOption::VALUE_NONE,
             'skip npm install'
         );
+        $this->addOption('no-pull', null, InputOption::VALUE_NONE, 'do not pull the images (e.g. offline)');
+        $this->addOption('demodata', null, InputOption::VALUE_NONE,
+            'data mode single: create demo data after the install');
     }
 
     protected function execute(InputInterface $input, OutputInterface $output)
@@ -60,6 +71,14 @@ class ChangeBranchCommand extends DockerCommand {
             return 1;
         }
 
+        $data = $this->dataConfig();
+        $io->info("Dataset: {$this->_getTablePrefix()} (data mode {$data['mode']})");
+
+        // new images with updates are pushed under the same tag, and another major branch might use other images
+        if (!$input->getOption('no-pull')) {
+            $this->pullImages($io);
+        }
+
         // stop tine/web container to make sure DB PREFIX is correct & tine20_install is executed
         // restart/up is done in DockerWebpackRestartCommand
 
@@ -83,6 +102,15 @@ class ChangeBranchCommand extends DockerCommand {
         }
         if (0 !== (new DockerWebpackRestartCommand())->execute($input, $output)) {
             $failed[] = 'webpack restart';
+        }
+        if ($data['mode'] === 'single' && !$failed) {
+            // every branch gets a fresh install, the data of the previous branch is gone
+            if (0 !== (new TineAwaitDbCommand())->execute($input, $output) || 0 !== $this->reinstall($io)) {
+                $failed[] = 'reinstall';
+            } elseif (($input->getOption('demodata') || !empty($data['demodata']))
+                && 0 !== $this->createDemodata($io)) {
+                $failed[] = 'demodata';
+            }
         }
         if (0 !== (new TineClearCacheCommand())->execute($input, $output)) {
             $failed[] = 'clear cache';

@@ -2,6 +2,8 @@
 
 namespace App\Commands\Tine;
 
+use App\ConsoleStyle;
+
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
 
@@ -22,6 +24,6 @@ class TineDemodataCommand extends TineCommand
     {
         parent::execute($input, $output);
 
-        return $this->tineCli('--method Tinebase.createAllDemoData  --username=\$TINE20_LOGIN_USERNAME --password=\$TINE20_LOGIN_PASSWORD');
+        return $this->createDemodata(new ConsoleStyle($input, $output));
     }
 }

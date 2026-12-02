@@ -14,7 +14,7 @@ class TineReinstallCommand extends TineCommand
 
         $this
             ->setName('tine:reinstall')
-            ->setDescription('reinstall tine')
+            ->setDescription('reinstall tine: drops the dataset (tables, files, redis keys of the table prefix), then install')
             ->setHelp('');
     }
 
@@ -24,11 +24,6 @@ class TineReinstallCommand extends TineCommand
 
         $io = new ConsoleStyle($input, $output);
 
-        $result_code = $this->tineUninstall($io, null);
-        if (0 !== $result_code) {
-            return $result_code;
-        }
-        
-        return $this->tineInstall($io, null);;
+        return $this->reinstall($io);
     }
 }
