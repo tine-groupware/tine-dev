@@ -30,10 +30,67 @@ function tools(): array
         [
             'name' => 'change_branch',
             'description' => 'Apply the branch currently checked out in the tine repo (do the git checkout yourself'
-                . ' first): images and db table prefix of the branch, composer install, npm install, restart of the'
-                . ' containers, cache clear (./console src:changeBranch). Takes minutes. A branch never installed'
-                . ' before needs tine_console install (and demodata) afterwards.',
+                . ' first): pull of the images, composer install, npm install, restart of the containers, cache clear'
+                . ' (./console src:changeBranch). Takes minutes. The line "Dataset: <prefix> (data mode ...)" of the'
+                . ' output: data mode single - the dataset was dropped and installed again; data mode branch - the'
+                . ' dataset of the branch (or the one selected with data_use) is used as it is, one never installed'
+                . ' needs tine_console install (and demodata).',
+            'inputSchema' => [
+                'type' => 'object',
+                'properties' => [
+                    'demodata' => ['type' => 'boolean', 'default' => false,
+                        'description' => 'data mode single: create demo data after the install'],
+                ],
+            ],
+        ],
+        [
+            'name' => 'data_list',
+            'description' => 'List the datasets of the stack (./console data:list): the table prefixes with an installed'
+                . ' tine (tables, MB), the active one marked with *, the data mode and how the active one is selected.',
             'inputSchema' => $none,
+        ],
+        [
+            'name' => 'data_use',
+            'description' => 'Select the dataset (table prefix) by name for all branches and recreate the containers'
+                . ' (./console data:use), e.g. a dataset of a customer or a feature of the user; reset: back to the'
+                . ' dataset of the branch. Only in data mode branch. Changes which data the user\'s stack shows - only'
+                . ' when the user asked for it.',
+            'inputSchema' => [
+                'type' => 'object',
+                'properties' => [
+                    'name' => ['type' => 'string', 'description' => 'name of the dataset: letters, digits, at most 9 chars'],
+                    'reset' => ['type' => 'boolean', 'default' => false],
+                ],
+            ],
+        ],
+        [
+            'name' => 'data_drop',
+            'description' => 'Drop datasets (./console data:drop): all db tables of the table prefix, its files dir and'
+                . ' its redis keys. Irreversible - only datasets the user named or confirmed.',
+            'inputSchema' => [
+                'type' => 'object',
+                'properties' => [
+                    'names' => ['type' => 'array', 'items' => ['type' => 'string'],
+                        'description' => 'names of the datasets (table prefix without "_"), see data_list'],
+                ],
+                'required' => ['names'],
+            ],
+        ],
+        [
+            'name' => 'cleanup',
+            'description' => 'Drop all datasets except the active one and remove the node_modules caches except the one'
+                . ' of the current major branch (./console cleanup). Irreversible - only when the user asked for it,'
+                . ' show the datasets (data_list) first.',
+            'inputSchema' => [
+                'type' => 'object',
+                'properties' => [
+                    'data' => ['type' => 'boolean', 'default' => false, 'description' => 'only the datasets'],
+                    'caches' => ['type' => 'boolean', 'default' => false, 'description' => 'only the caches'],
+                    'all' => ['type' => 'boolean', 'default' => false,
+                        'description' => 'also the active dataset, the cache of the current major branch and the'
+                            . ' download caches of npm and composer'],
+                ],
+            ],
         ],
         [
             'name' => 'up',
@@ -143,6 +200,17 @@ class ToolError extends Exception
 }
 
 /**
+ * name of a dataset (table prefix without "_"), validated like ./console does
+ */
+function datasetName($name): string
+{
+    if (!is_string($name) || !preg_match('/^[A-Za-z0-9]{1,9}$/', $name)) {
+        throw new ToolError('a dataset name is letters, digits, at most 9 chars');
+    }
+    return $name;
+}
+
+/**
  * the options for langHelper.php from the arguments of the tool lang_helper
  *
  * src:langHelper puts its argument into "sh -c" of a docker run unescaped: only the fixed options and validated
@@ -181,7 +249,28 @@ function callTool(string $name, array $args, callable $keepalive): string
     $console = asOwner(['./console']);
     switch ($name) {
         case 'change_branch':
-            return locked(fn() => run([...$console, 'src:changeBranch', '-n'], $keepalive));
+            return locked(fn() => run([...$console, 'src:changeBranch', '-n',
+                ...(!empty($args['demodata']) ? ['--demodata'] : [])], $keepalive));
+        case 'data_list':
+            return run([...$console, 'data:list', '-n'], $keepalive);
+        case 'data_use':
+            if (!empty($args['reset'])) {
+                $use = ['--reset'];
+            } else {
+                $use = [datasetName($args['name'] ?? null)];
+            }
+            return locked(fn() => run([...$console, 'data:use', '-n', ...$use], $keepalive));
+        case 'data_drop':
+            $names = $args['names'] ?? null;
+            if (!is_array($names) || !$names || count($names) > 50) {
+                throw new ToolError('names must be a list of dataset names');
+            }
+            $names = array_map('datasetName', array_values($names));
+            return locked(fn() => run([...$console, 'data:drop', '-n', '--force', '--', ...$names], $keepalive));
+        case 'cleanup':
+            $options = array_values(array_filter(['data', 'caches', 'all'], fn($o) => !empty($args[$o])));
+            return locked(fn() => run([...$console, 'cleanup', '-n', '--force',
+                ...array_map(fn($o) => "--$o", $options)], $keepalive));
         case 'up':
             return locked(fn() => run([...$console, 'docker:up', '-d', '-n'], $keepalive));
         case 'restart_webpack':
