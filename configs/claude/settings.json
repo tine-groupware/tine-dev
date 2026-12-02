@@ -1,10 +1,6 @@
 {
   "$schema": "https://schemastore.org",
-  "env": {
-    "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1"
-  },
   "permissions": {
-    "defaultMode": "auto",
     "deny": [
       "Read(./secrets/**)",
       "Read(./tine20/scripts/sql/**)",
@@ -12,8 +8,19 @@
       "Read(./tine20/tine20/IFU/**)",
       "Read(./tine20/tine20/Metaways/**)",
       "Bash(curl *)"
-    ]
+    ],
+    "defaultMode": "auto"
+  },
+  "statusLine": {
+    "type": "command",
+    "command": "node -e 'let s=\"\";process.stdin.on(\"data\",d=>s+=d).on(\"end\",()=>{const j=JSON.parse(s);console.log(`${j.model.display_name} · effort: ${j.effort?.level ?? \"n/a\"}`)})'"
+  },
+  "modelSettings": {
+    "claude-opus-5-5": {
+      "effortLevel": "xhigh"
+    }
   },
   "skipDangerousModePermissionPrompt": true,
-  "theme": "dark"
+  "theme": "light",
+  "agentPushNotifEnabled": true
 }

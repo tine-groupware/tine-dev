@@ -4,8 +4,11 @@
 #
 # The images run as node (uid 1000). On Linux bind mounts keep the uid of the host: if the checkout belongs to
 # another uid (e.g. 1001), the client can't write it. Docker Desktop (macOS) maps the ownership, there nothing
-# changes. The container starts as root (compose: user root), adapts node to the owner and drops to node.
-# Sessions: docker exec -u node ... (the name is resolved at exec time, so they get the adapted uid).
+# changes. Needs root to adapt node to the owner, then drops to node. Two ways to use it:
+# - claude-code: container user node, the script runs in a post_start hook as root (with `true` as command).
+#   docker exec runs as node by default then (the name is resolved at exec time, so with the adapted uid).
+# - opencode: its main command is the client, so the container starts as root (compose: user root) with this
+#   script as entrypoint. docker exec runs as root by default there: sessions need docker exec -u node ...
 set -eu
 
 user=node

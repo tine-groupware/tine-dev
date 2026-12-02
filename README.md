@@ -871,13 +871,15 @@ them after ~1 KB in docker logs, and they are no longer in docker logs of web th
 `docker:webpackrestart` empty them (they grow by MBs per minute on DEBUG). The normal log in docker logs is unchanged.
 After enabling it: `./console docker:up -d` (web) and `docker compose up -d claude-code` (the client).
 
-**Users / Linux:** bind mounts keep the uid of the host. The clients start as root, their entrypoint
-(`configs/aicoding/run-as-checkout-owner.sh`) gives the user `node` the uid/gid of the owner of the checkout and
-runs the client as `node` - so open sessions with `docker exec -u node ...` (without `-u node` they run as root).
-devctl runs as root, but runs git (fetch, push) and `./console` as the owner of the checkout, with the group of
+**Users / Linux:** bind mounts keep the uid of the host, the clients' images run as `node` (uid 1000) - with a
+checkout of another uid they couldn't write it. `configs/aicoding/run-as-checkout-owner.sh` (needs root) gives
+`node` the uid/gid of the owner of the checkout. claude-code runs as `node` and calls it in a `post_start` hook as
+root (Docker Compose >= 2.30): sessions (`docker exec`) run as `node` without `-u`. opencode starts as root with it
+as entrypoint (its main command is the client): open sessions there with `docker exec -u node ...` (without
+`-u node` they run as root and leave root-owned files in the checkout). devctl runs as root, but runs git (fetch, push) and `./console` as the owner of the checkout, with the group of
 the docker socket. On Docker Desktop (macOS) the ownership is mapped anyway, nothing changes there. Files that
-older devctl versions created as root in the checkout break git of the host user, check once:
-`find tine20/.git ! -user $(id -u)` (fix: `sudo chown -R $(id -u):$(id -g) tine20/.git`).
+older devctl versions or client sessions as root created in the checkout break git of the host user, check once:
+`find tine20 ! -user $(id -u)` (fix: `sudo chown -R $(id -u):$(id -g) tine20`).
 
 **Git protection:** clients get a writable checkout incl. `.git` (commits), but the parts of `.git`
 that make git run code — `config` (fsmonitor, filters, aliases, ...), `hooks`, `modules`, `worktrees`
@@ -937,7 +939,11 @@ You might need to add a UFW rule to allow outgoing connections to the AI-API ser
     sudo ufw route allow from any to $METAWAYS_AI_API_IPADDRESS
 
 ## claude-code
-    docker exec -it -u node -w /workspace/tine20 claude-code claude --chrome
+    docker exec -it -w /workspace/tine20 claude-code claude --chrome
+
+Sessions run as `node` (with the uid/gid of the owner of the checkout), never use `-u root`: files root creates
+(git objects, checked out files, `claude-data`) belong to root on the host then. Containers from before
+`post_start` (`user: root`) need a recreation: `docker compose up -d claude-code`.
 
 Paths in the container:
 
