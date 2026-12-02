@@ -36,7 +36,7 @@ class ComposerCommand extends DockerCommand
 
         $env = $this->getComposeEnv();
 
-        // NOTE: we use docker run instead of getComposeCommand to avoid mutagen's read-only filesystem.
+        // NOTE: docker run instead of the compose services: they mount the source read-only (compose/src-volumes.yml).
         //       The GIT_CONFIG env vars set `safe.directory = *` to bypass Git's "dubious ownership" check
         //       on macOS, where Docker volume mounts trigger ownership mismatches between host and container user.
         //       COMPOSER_DISCARD_CHANGES=stash: packages installed from source (git, e.g. simplesamlphp) with local

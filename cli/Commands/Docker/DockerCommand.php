@@ -417,7 +417,6 @@ class DockerCommand extends BaseCommand
             }
         }
         $conf['composeFiles'] = $conf['composeFiles'] ?? [];
-        $this->composeCommand = in_array('mutagen', $conf['composeFiles']) ? ['mutagen-compose'] : $this->composeCommand;
         $this->composeFiles = ['docker-compose.yml'];
         if (file_exists('.env')) {
             $this->composeFiles[] = 'compose/env.yml';
@@ -654,13 +653,10 @@ class DockerCommand extends BaseCommand
 
     /**
      * Docker Compose v2 (the plugin, `docker compose`) of at least MIN_COMPOSE_VERSION - older versions fail with the
-     * mounts of the tine20-src volume. Not for mutagen-compose, it brings its own compose.
+     * mounts of the tine20-src volume
      */
     public function assertComposeVersion(ConsoleStyle $io): void
     {
-        if ($this->composeCommand !== ['docker', 'compose']) {
-            return;
-        }
         // e.g. "2.29.7", "v2.31.1", "2.30.0-desktop.1" (Docker Desktop) - only the numeric part counts
         preg_match('/(\d+\.\d+\.\d+)/', (string)shell_exec('docker compose version --short 2>/dev/null'), $matches);
         $version = $matches[1] ?? '';

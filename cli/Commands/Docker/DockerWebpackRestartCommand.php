@@ -34,7 +34,6 @@ class DockerWebpackRestartCommand extends DockerCommand
         $io->infoWithTime('Restarting containers ...');
 
         passthru($this->getComposeString() . " up -d" . $this->upServices(), $result_code);
-        // NOTE: `tail -1` as mutagen outputs volume status with ps
         $webRunning = function () {
             $webContainerId = trim((string)shell_exec("{$this->getComposeString()} ps -q web | tail -1"));
             // no web container (e.g. up failed): not running

@@ -31,9 +31,7 @@ class LangHelperCommand extends DockerCommand
 
         $env = $this->getComposeEnv();
 
-        // NOTE: we can't use getComposeCommand here as mutagen has a ro filesystem and even if we skip mutagen here
-        //       it runs in the existing web container with ro filesystem (well we could kill the web-container but
-        //       this tradeoff seems to big
+        // NOTE: docker run instead of the compose services: they mount the source read-only (compose/src-volumes.yml)
         passthru('docker run --rm --user ' . self::hostUser() .
             ' ' . $this->srcMount($io, 'tine20', '/usr/share/tine20') .
             ' '. $env['WEB_IMAGE'] . ' sh -c "cd /usr/share/tine20; ./langHelper.php ' . $input->getArgument('cmd') . '"', $result_code);
