@@ -39,7 +39,14 @@ class ComposerCommand extends DockerCommand
         // NOTE: we use docker run instead of getComposeCommand to avoid mutagen's read-only filesystem.
         //       The GIT_CONFIG env vars set `safe.directory = *` to bypass Git's "dubious ownership" check
         //       on macOS, where Docker volume mounts trigger ownership mismatches between host and container user.
+        //       COMPOSER_DISCARD_CHANGES=stash: packages installed from source (git, e.g. simplesamlphp) with local
+        //       changes - e.g. after a branch change to another major - aborted composer without interaction, leaving
+        //       vendor half updated; now their changes are stashed, the package updated, the changes applied again.
         $baseCmd = 'docker run --rm --user ' . self::hostUser() .
+            ' -e COMPOSER_DISCARD_CHANGES=stash' .
+            // git stash creates a commit, the container has no git identity
+            ' -e GIT_AUTHOR_NAME=tine-dev -e GIT_AUTHOR_EMAIL=tine-dev@localhost' .
+            ' -e GIT_COMMITTER_NAME=tine-dev -e GIT_COMMITTER_EMAIL=tine-dev@localhost' .
             ' -e GIT_CONFIG_COUNT=1' .
             ' -e GIT_CONFIG_KEY_0=safe.directory' .
             ' -e GIT_CONFIG_VALUE_0=\\*' .
