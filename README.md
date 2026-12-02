@@ -1147,7 +1147,8 @@ dropped) and `./console docker:up`.
 
 see https://opencode.ai/docs/
 
-opencode runs in server mode (`opencode serve`, port 4096), exposed via traefik.
+opencode 2 (npm `@opencode/cli`, image `dockerfiles/opencode`) runs in server mode (`opencode serve`, port 4096),
+exposed via traefik.
 
 1. Add your LLM provider credentials: `METAWAYS_AI_BASE_URL` + `METAWAYS_AI_API_KEY` in `.env`
    (or export them in your shell before `./console docker:up`).
@@ -1158,7 +1159,8 @@ opencode runs in server mode (`opencode serve`, port 4096), exposed via traefik.
    - OR run in shell:
    ~~~
    docker exec -it -u node opencode bash
-   opencode
+   # attach to the server of the container (same sessions as the browser), not to a new background service
+   opencode --server http://localhost:4096 /tine20
    ~~~
 4. [browser] add project "tine20" via "+" button and adding the dir "/tine20"
    (your Tine checkout, writable; the tine-dev repo is mounted read-only at `/tine-dev`).
