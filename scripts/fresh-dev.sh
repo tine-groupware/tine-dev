@@ -34,6 +34,7 @@ if [ "${KEEP_IMAGES:-0}" != "1" ]; then
   step "[4/8] Removing local dependency caches (recreated by docker:up)"
   rm -rf tine20/tine20/vendor \
          tine20/tine20/Tinebase/js/node_modules \
+         tine20/.git/tine-dev \
          cache/node_modules_* \
          data/composer
 else

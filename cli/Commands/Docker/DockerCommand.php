@@ -172,6 +172,37 @@ class DockerCommand extends BaseCommand
     }
 
     /**
+     * dir of the node_modules slots (see NpmInstallCommand::switchSlot()): <git dir of the tine checkout>/tine-dev/
+     * node_modules - on the file system of the checkout (renames), not indexed by IDEs, not seen by git status / clean
+     *
+     * @param bool $create create it if missing, else null if missing
+     */
+    public function npmSlotsDir(ConsoleStyle $io, bool $create = true): ?string
+    {
+        $gitDir = trim((string)shell_exec(self::git($this->getSrcRoot()) . 'rev-parse --absolute-git-dir 2>/dev/null'));
+        if ($gitDir === '' || is_link($gitDir) || !is_dir($gitDir)) {
+            $io->error('git dir of the tine checkout not found');
+            return null;
+        }
+        $dir = $gitDir;
+        foreach (['tine-dev', 'node_modules'] as $part) {
+            $dir .= "/$part";
+            // the checkout is writable for code running in the containers: never follow a symlink planted there
+            if (is_link($dir)) {
+                $io->error("$dir is a symlink");
+                return null;
+            }
+            if (!is_dir($dir) && (!$create || !mkdir($dir))) {
+                if ($create) {
+                    $io->error("can't create $dir");
+                }
+                return null;
+            }
+        }
+        return $dir;
+    }
+
+    /**
      * rm -rf without following symlinks
      */
     protected static function removeTree(string $path): void

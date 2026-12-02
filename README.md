@@ -107,8 +107,8 @@ built devctl) are used as they are.
 
 A dataset is the data of a tine installation: the db tables of a table prefix, the files dir
 `/var/lib/tine20/files/<prefix>` and the redis keys with that prefix. The name of a dataset is the table prefix
-without `_`. The code is chosen independently (the checked out branch, or `--branch`); the npm cache always belongs
-to the major branch (`cache/node_modules_<major>`, `npm install` applies the differences of a feature branch).
+without `_`. The code is chosen independently (the checked out branch, or `--branch`); `node_modules` always belong
+to the major branch (see "node_modules per major branch").
 
 The profile setting `data` selects how datasets are used:
 
@@ -198,7 +198,7 @@ What it does (without any options):
     docker network prune -f
     rm -rf tine20/tine20/vendor
     rm -rf tine20/tine20/Tinebase/js/node_modules
-    rm -rf cache/node_modules_*
+    rm -rf tine20/.git/tine-dev cache/node_modules_*
     rm -rf data/composer
     mv pullup.yml pullup.yml.bak; mv pullup.json pullup.json.bak; rm data/state.json
     ./console docker:up --detached
@@ -242,6 +242,24 @@ The dev web image is selected per branch (`main` → `tinegroupware/dev:main-8.5
 - `./console src:langHelper "<cmd>"` — translation helper, e.g. `src:langHelper "-- '-u --app Calendar'"`
 - `./console src:build` — build the simulated production image (see "Simulated production environment")
 
+### node_modules per major branch
+
+`node_modules` (~60000 files) are kept per major branch, in "slots" in the git dir of the tine checkout
+(`tine20/.git/tine-dev/node_modules/<major>`: same file system, not indexed by IDEs, not seen by `git status` /
+`git clean`). Switching to a branch of another major moves `node_modules` of the checkout into the slot of its major
+and the slot of the new major into the checkout - two renames, nothing is copied or written. `npm prune` then applies
+the differences of the branch (feature branches use the slot of their major). A major without a slot starts with the
+`node_modules` of the checkout, the former major keeps a copy of them (once). `./console cleanup --caches` removes the
+slots of the other majors.
+
+Measured on Linux (ext4) for main ↔ 2026.11, which have the same modules: the former strategy (a cache per branch
+in `cache/node_modules_*`, `npm prune` in it, then `rsync` into the checkout) copied all 63104 files each time,
+632 MB written and an extra copy (~69000 inodes) per branch; two renames take 0.03 s. Leftovers of an interrupted
+npm run in `node_modules` (`ENOTEMPTY`, `.<package>-XXXXXXXX`) are removed and npm runs again.
+
+`src:composer` runs with `COMPOSER_DISCARD_CHANGES=stash`: packages installed from git (e.g. simplesamlphp) with
+local changes no longer abort `composer install` (leaving `vendor` half updated) - their changes are stashed and
+applied again after the update.
 ## JavaScript
 
 In dev mode the JS is served uncompiled from the webpack-dev-server container (`compose/webpack.yml`).
