@@ -856,8 +856,8 @@ client (e.g. `tine20/tine20` and `tine20/docker`), with an expiry date. Keep the
 `fetch` / `push`; `download_code` also allows clone / fetch of the other projects, e.g. tine20/docker).
 
 **Quick way:** log in to gitlab, open the browser developer console on a gitlab page, paste
-`configs/aicoding/skills/mergerequests/gitlab-create-tokens.js` and press Enter. It creates both tokens (180 days; projects and
-permissions are at the top of the file) with the GraphQL mutation `personalAccessTokenCreate` (gitlab >= 18.7,
+`scripts/gitlab/create-tokens.js` and press Enter. It creates both tokens (180 days; projects and
+permissions are at the top of the file, it checks that the permission names exist in your gitlab) with the GraphQL mutation `personalAccessTokenCreate` (gitlab >= 18.7,
 experiment status there) and prints the `.env` lines. By hand: avatar → Preferences → Access tokens.
 
 | token | permissions (fine-grained, API name) | not |
@@ -972,13 +972,15 @@ wrong or missing (step 1, 3). HTTP 403 / 404 → the Taiga user is no member of 
 shows the requests.
 
 **Task board:** the skill `board` lets the client work tasks you queue as issues in an own, private gitlab project
-(e.g. `tine20/<initials>-ki-workflow`). Its issue board has one list per label: `To Do`, `In Progress`, `Feedback`,
-`Ready for Test` (case doesn't matter, e.g. `to do` works too; create them yourself, the client never creates
-labels). Ask e.g. `work the board`: it picks the `To Do` issues in board order (and `Feedback` issues you
+(e.g. `tine20/<username>-ki-workflow`). Its issue board has one list per label: `To Do`, `In Progress`, `Feedback`,
+`Ready for Test` (case doesn't matter, e.g. `to do` works too; the client never creates labels).
+**Create it:** paste `scripts/gitlab/create-board.js` into the browser developer console on a gitlab page (namespace
+and name at the top) - it creates the private project, the labels and the board with the four lists, and keeps what
+exists already. Ask e.g. `work the board`: it picks the `To Do` issues in board order (and `Feedback` issues you
 answered), works on them one by one and moves them to `Feedback` (questions in the issue) or `Ready for Test` (draft MR, linked in the issue). Its notes start with
 `🤖 Claude:`. Moving an issue to `To Do` is your OK to commit, push and open a draft MR for it. You close an issue
-after testing; the client removes the column label of closed issues. Setup: add the board project to `projects` in
-`gitlab-create-tokens.js` (it already requests `read_work_item`, `create_work_item`, `update_work_item`,
+after testing; the client removes the column label of closed issues. Then add the board project to `projects` in
+`scripts/gitlab/create-tokens.js` (it already requests `read_work_item`, `create_work_item`, `update_work_item`,
 `read_label`), create the tokens again, then ask the client to check the board (`set up the board <project>`).
 
 **Skills for the clients:** `configs/aicoding/skills` holds skills for working in this setup, e.g.

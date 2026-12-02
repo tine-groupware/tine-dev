@@ -41,15 +41,17 @@ the board only when asked ("work the board") - no polling.
 
 ## Set up a board
 
-1. The user creates the project and the four labels (the token doesn't need the right to create labels).
-2. **Token:** the `GITLAB_ACCESS_TOKEN` needs the board project in `projects` of `gitlab-create-tokens.js` (skill
+1. The user runs `scripts/gitlab/create-board.js` of tine-dev in the developer console of the browser on a gitlab
+   page (namespace and name at the top of the file, default `tine20/<username>-ki-workflow`): it creates the private
+   project, the four labels and the board with one list per label, and keeps what exists already. The client
+   doesn't create projects, labels or boards (the token doesn't allow it).
+2. **Token:** the `GITLAB_ACCESS_TOKEN` needs the board project in `projects` of `scripts/gitlab/create-tokens.js` (skill
    `mergerequests`, "Missing or insufficient gitlab tokens") and the permissions `read_work_item`,
    `create_work_item`, `update_work_item`, `read_label` (in the script). Symptom of a missing project:
    403 `insufficient_granular_scope` "[Project: Read]" on the board project while `tine20/tine20` works.
 3. **Check:** `get_project`, `list_labels` (all four there, in any case?), then create a test issue with `To Do`,
    move it (`update_issue`), add a note, read it back (`list_issue_discussions`), close it (column label removed).
-4. The user adds one board list per label (Issues → Boards → "Create list") - gitlab-mcp has no board tools.
-5. Keep the project path in memory.
+4. Keep the project path in memory.
 
 ## Work the board
 

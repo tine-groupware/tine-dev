@@ -33,9 +33,10 @@ The user creates the tokens, the client never sees or handles them. When gitlab-
 expired token) or 403 `insufficient_granular_scope`, or devctl `fetch` / `push` fail with an authentication error
 (`GITLAB_GIT_TOKEN`), don't retry. Tell the user what failed and give them the token script to copy:
 
-1. Print the content of `gitlab-create-tokens.js` (next to this file, `~/.claude/skills/mergerequests/`) in a code
-   block. If a permission is missing that the script doesn't request yet, add it to the list in your copy and say
-   so (the permission names: GraphQL query `accessTokenPermissions`, e.g. `create_work_item`).
+1. The script is `scripts/gitlab/create-tokens.js` of tine-dev (the client doesn't see it): projects and permissions
+   are at the top. If a permission is missing that the script doesn't request yet, name it (the permission names:
+   GraphQL query `accessTokenPermissions`, e.g. `create_work_item`) - the user adds it there (and in tine-dev for
+   everyone).
 2. Instructions: log in to gitlab in the browser, open the developer console on any gitlab page, paste the script,
    Enter. It creates `GITLAB_ACCESS_TOKEN` and `GITLAB_GIT_TOKEN` and prints the lines for the `.env` of tine-dev.
 3. Then: put them into `.env` of tine-dev and recreate on the host: `docker compose up -d gitlab-mcp` (gitlab-mcp)

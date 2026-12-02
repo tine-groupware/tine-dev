@@ -38,6 +38,14 @@
     const ids = [];
     for (const fullPath of projects) {
         const {project} = await gql('query($p: ID!) { project(fullPath: $p) { id } }', {p: fullPath});
+    // all permission names must exist in this gitlab - otherwise a typo or a renamed permission fails late
+    const known = new Set((await gql('{ accessTokenPermissions { name } }')).accessTokenPermissions.map((p) => p.name));
+    const unknown = [...Object.values(tokens), ...Object.values(userPermissions)].flat().filter((p) => !known.has(p));
+    if (unknown.length) {
+        throw new Error('unknown permissions in this gitlab: ' + unknown.join(', ') + ' - see the query'
+            + ' { accessTokenPermissions { name } } for the names');
+    }
+
         if (!project) throw new Error('project not found or no access: ' + fullPath);
         ids.push(project.id);
     }
@@ -48,7 +56,7 @@
         const {personalAccessTokenCreate: r} = await gql(`mutation($input: PersonalAccessTokenCreateInput!) {
             personalAccessTokenCreate(input: $input) { token errors } }`, {input: {
                 name: `tine-dev ${name} ${new Date().toISOString().slice(0, 10)}`,
-                description: 'tine-dev AI coding setup (configs/aicoding/skills/mergerequests/gitlab-create-tokens.js)',
+                description: 'tine-dev AI coding setup (scripts/gitlab/create-tokens.js)',
                 expiresAt,
                 granularScopes: [{access: 'SELECTED_MEMBERSHIPS', resourceIds: ids, permissions},
                     ...(userPermissions[name] ? [{access: 'USER', permissions: userPermissions[name]}] : [])],
