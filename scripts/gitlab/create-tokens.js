@@ -6,8 +6,11 @@
 // Needs gitlab >= 18.7 (GraphQL mutation personalAccessTokenCreate, status "experiment" there).
 // Check / revoke the tokens in gitlab: avatar -> Preferences -> Access tokens.
 (async () => {
-    // the projects you work on with the client, plus your task board project (skill board), e.g. 'tine20/pm-ki-workflow'
+    // the projects you work on with the client
     const projects = ['tine20/tine20', 'tine20/docker'];
+    // your task board project (skill board, scripts/gitlab/create-board.js) is added if it exists:
+    // <boardNamespace>/<your username>-ki-workflow
+    const boardNamespace = 'tine20';
     const days = 180;
     const tokens = {
         // gitlab-mcp: MRs, review threads and notes, task board issues, pipelines, job logs and artifacts, file contents;
@@ -44,6 +47,12 @@
     if (unknown.length) {
         throw new Error('unknown permissions in this gitlab: ' + unknown.join(', ') + ' - see the query'
             + ' { accessTokenPermissions { name } } for the names');
+    }
+
+    const {currentUser} = await gql('{ currentUser { username } }');
+    const board = `${boardNamespace}/${currentUser.username}-ki-workflow`;
+    if (!projects.includes(board) && (await gql('query($p: ID!) { project(fullPath: $p) { id } }', {p: board})).project) {
+        projects.push(board);
     }
 
     const ids = [];

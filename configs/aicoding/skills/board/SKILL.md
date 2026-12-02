@@ -45,7 +45,8 @@ the board only when asked ("work the board") - no polling.
    page (namespace and name at the top of the file, default `tine20/<username>-ki-workflow`): it creates the private
    project, the four labels and the board with one list per label, and keeps what exists already. The client
    doesn't create projects, labels or boards (the token doesn't allow it).
-2. **Token:** the `GITLAB_ACCESS_TOKEN` needs the board project in `projects` of `scripts/gitlab/create-tokens.js` (skill
+2. **Token:** the `GITLAB_ACCESS_TOKEN` needs the board project - `scripts/gitlab/create-tokens.js` adds
+   `tine20/<username>-ki-workflow` on its own if it exists, another path goes into its `projects` (skill
    `mergerequests`, "Missing or insufficient gitlab tokens") and the permissions `read_work_item`,
    `create_work_item`, `update_work_item`, `read_label` (in the script). Symptom of a missing project:
    403 `insufficient_granular_scope` "[Project: Read]" on the board project while `tine20/tine20` works.

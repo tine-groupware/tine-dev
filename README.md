@@ -982,9 +982,10 @@ and name at the top) - it creates the private project, the labels and the board 
 exists already. Ask e.g. `work the board`: it picks the `To Do` issues in board order (and `Feedback` issues you
 answered), works on them one by one and moves them to `Feedback` (questions in the issue) or `Ready for Test` (draft MR, linked in the issue). Its notes start with
 `🤖 Claude:`. Moving an issue to `To Do` is your OK to commit, push and open a draft MR for it. You close an issue
-after testing; the client removes the column label of closed issues. Then add the board project to `projects` in
-`scripts/gitlab/create-tokens.js` (it already requests `read_work_item`, `create_work_item`, `update_work_item`,
-`read_label`), create the tokens again, then ask the client to check the board (`set up the board <project>`).
+after testing; the client removes the column label of closed issues. Then create the tokens again with
+`scripts/gitlab/create-tokens.js` - it adds the board project `tine20/<username>-ki-workflow` if it exists (another
+path: add it to `projects` there; the token gets `read_work_item`, `create_work_item`, `update_work_item`,
+`read_label`), then ask the client to check the board (`set up the board <project>`).
 
 **Skills for the clients:** `configs/aicoding/skills` holds skills for working in this setup, e.g.
 `mergerequests` (review MRs, work on them, answer review threads with gitlab-mcp and devctl). They are mounted

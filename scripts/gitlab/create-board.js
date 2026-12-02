@@ -2,8 +2,10 @@
 // an issue board with one list per label. Everything that exists already is kept - safe to run again.
 //
 // Usage: log in to gitlab in the browser, open the developer console on any gitlab page, paste this file, Enter.
-// Afterwards: add the project to `projects` of scripts/gitlab/create-tokens.js, create the tokens again (the token of
-// gitlab-mcp has to cover the board project) and tell the client the project path.
+// (A 404 in the console is the check whether the project exists.)
+// Afterwards: create the tokens again with scripts/gitlab/create-tokens.js - it adds the board project
+// <namespace>/<username>-ki-workflow on its own (the token of gitlab-mcp has to cover it) - and tell the client the
+// project path.
 (async () => {
     // group or user the project belongs to, and its name (null: <your username>-ki-workflow)
     const namespace = 'tine20';
@@ -82,6 +84,7 @@
     console.log((done.length ? done.join('\n') : 'everything was there already') + `
 
 board: ${project.web_url}/-/boards/${board.id}
-next: add '${fullPath}' to \`projects\` of scripts/gitlab/create-tokens.js, create the tokens again, put them into
-.env of tine-dev, recreate gitlab-mcp and devctl, and tell the client the project path ${fullPath}`);
+next: create the tokens again with scripts/gitlab/create-tokens.js (it adds ${fullPath} on its own${name ? ' - only'
+    + ' with the default name, add it to `projects` there' : ''}), put them into .env of tine-dev, recreate gitlab-mcp
+and devctl, and tell the client the project path ${fullPath}`);
 })().catch((e) => console.error('creating the board failed:', e.message));
