@@ -241,13 +241,28 @@ function callTool(string $name, array $args)
                     $query['milestone'] = milestone((string)$args['milestone']);
                 }
             }
-            // Taiga returns stories with all given tags; checked again below in case Taiga ignores the filter
-            $query['tags'] = implode(',', withAccessTag((array)($args['tags'] ?? [])));
-            $response = request('GET', '/userstories', null, $query);
+            // Taiga's tags filter matches stories with ANY of the tags: only the access tag goes to Taiga, the
+            // result is checked again, further tags are filtered here (all of them) on the unpaginated list
+            $query['tags'] = accessTag();
+            $tags = array_map('mb_strtolower', array_diff(withAccessTag((array)($args['tags'] ?? [])), [accessTag()]));
+            if (!$tags) {
+                $response = request('GET', '/userstories', null, $query);
+                return [
+                    'total_count' => isset($response['headers']['x-pagination-count'])
+                        ? (int)$response['headers']['x-pagination-count'] : null,
+                    'has_next_page' => isset($response['headers']['x-pagination-next']),
+                    'items' => array_map('story', array_values(array_filter($response['data'], 'hasAccessTag'))),
+                ];
+            }
+            unset($query['page']);
+            $all = request('GET', '/userstories', null, $query, ['x-disable-pagination: True'])['data'];
+            $matches = array_values(array_filter($all, fn($s) => hasAccessTag($s)
+                && !array_diff($tags, array_map(fn($t) => mb_strtolower(trim($t)), storyTags($s)))));
+            $page = max(1, (int)($args['page'] ?? 1));
             return [
-                'total_count' => $response['headers']['x-pagination-count'] ?? null,
-                'has_next_page' => isset($response['headers']['x-pagination-next']),
-                'items' => array_map('story', array_values(array_filter($response['data'], 'hasAccessTag'))),
+                'total_count' => count($matches),
+                'has_next_page' => count($matches) > $page * 30,
+                'items' => array_map('story', array_slice($matches, ($page - 1) * 30, 30)),
             ];
         case 'get_user_story':
             $story = storyByRef($args);
@@ -478,10 +493,10 @@ function authToken(bool $renew = false): string
 /**
  * @return array{status: int, headers: array<string, string>, data: mixed}
  */
-function send(string $method, string $url, ?array $body, ?string $token): array
+function send(string $method, string $url, ?array $body, ?string $token, array $extraHeaders = []): array
 {
     $ch = curl_init($url);
-    $headers = ['Accept: application/json', 'User-Agent: tine-dev-taigactl'];
+    $headers = array_merge(['Accept: application/json', 'User-Agent: tine-dev-taigactl'], $extraHeaders);
     if ($token !== null) {
         $headers[] = 'Authorization: Bearer ' . $token;
     }
@@ -532,14 +547,14 @@ function errorMessage($data): string
 /**
  * @return array{headers: array<string, string>, data: array}
  */
-function request(string $method, string $path, ?array $body = null, array $query = []): array
+function request(string $method, string $path, ?array $body = null, array $query = [], array $headers = []): array
 {
     $query = array_map(fn($v) => is_bool($v) ? ($v ? 'true' : 'false') : $v, $query);
     $url = config()['api'] . $path . ($query ? '?' . http_build_query($query) : '');
-    $result = send($method, $url, $body, authToken());
+    $result = send($method, $url, $body, authToken(), $headers);
     if ($result['status'] === 401 && trim((string)getenv('TAIGA_TOKEN')) === '') {
         // cached token expired
-        $result = send($method, $url, $body, authToken(true));
+        $result = send($method, $url, $body, authToken(true), $headers);
     }
     if ($result['status'] >= 400) {
         throw new ToolError("Taiga: HTTP {$result['status']} " . errorMessage($result['data'])
