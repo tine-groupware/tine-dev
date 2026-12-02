@@ -19,6 +19,9 @@ const CONTAINERS = ['web', 'e2etests'];
 const TINE_COMMANDS = ['install', 'uninstall', 'reinstall', 'update', 'demodata', 'clearcache', 'awaitdb', 'test',
     'setuptest'];
 const PROJECT = 'tine20';
+// modes of the tool lang_helper => options of langHelper.php
+const LANG_HELPER_MODES = ['update' => ['-u'], 'pot' => ['--pot'], 'potmerge' => ['--pot', '--potmerge'],
+    'mo' => ['--mo'], 'statistics' => ['--statistics']];
 
 function tools(): array
 {
@@ -71,6 +74,26 @@ function tools(): array
             ],
         ],
         [
+            'name' => 'lang_helper',
+            'description' => 'Update the translations of the tine checkout (./console src:langHelper, runs in an own'
+                . ' container with the checkout writable): extract the strings (xgettext) of an app into its'
+                . ' template.pot, merge them into the po file(s) and build the mo files, without line numbers.'
+                . ' Writes into <App>/translations of the checkout.',
+            'inputSchema' => [
+                'type' => 'object',
+                'properties' => [
+                    'app' => ['type' => 'string', 'description' => 'application, e.g. HumanResources'],
+                    'language' => ['type' => 'string', 'description' => 'only this language, e.g. de; empty: all'],
+                    'mode' => ['type' => 'string', 'enum' => array_keys(LANG_HELPER_MODES), 'default' => 'update',
+                        'description' => 'update: pot + merge into po + mo (default); pot: only the template;'
+                            . ' potmerge: template + merge into po; mo: only build the mo files;'
+                            . ' statistics: translation statistics'],
+                    'verbose' => ['type' => 'boolean', 'default' => false],
+                ],
+                'required' => ['app'],
+            ],
+        ],
+        [
             'name' => 'ps',
             'description' => 'List the containers of the stack with status and image.',
             'inputSchema' => $none,
@@ -120,6 +143,36 @@ class ToolError extends Exception
 }
 
 /**
+ * the options for langHelper.php from the arguments of the tool lang_helper
+ *
+ * src:langHelper puts its argument into "sh -c" of a docker run unescaped: only the fixed options and validated
+ * values (letters, digits, _) are passed, never a string of the client.
+ */
+function langHelperArgs(array $args): string
+{
+    $app = (string)($args['app'] ?? '');
+    if (!preg_match('/^[A-Z][A-Za-z0-9]{1,63}$/', $app)) {
+        throw new ToolError('app must be the name of an application, e.g. HumanResources');
+    }
+    $mode = (string)($args['mode'] ?? 'update');
+    if (!isset(LANG_HELPER_MODES[$mode])) {
+        throw new ToolError('mode must be one of ' . implode(', ', array_keys(LANG_HELPER_MODES)));
+    }
+    $options = [...LANG_HELPER_MODES[$mode], '--app', $app];
+    $language = (string)($args['language'] ?? '');
+    if ($language !== '') {
+        if (!preg_match('/^[a-z]{2,3}(_[A-Za-z]{2,4})?$/', $language)) {
+            throw new ToolError('language must be a language code, e.g. de or pt_BR');
+        }
+        array_push($options, '-l', $language);
+    }
+    if (!empty($args['verbose'])) {
+        $options[] = '-v';
+    }
+    return implode(' ', $options);
+}
+
+/**
  * @return string tool output
  */
 function callTool(string $name, array $args, callable $keepalive): string
@@ -155,6 +208,10 @@ function callTool(string $name, array $args, callable $keepalive): string
                 throw new ToolError('args must be a list of strings');
             }
             return run([...$console, "tine:$command", ...array_values($extra), '-n'], $keepalive);
+        case 'lang_helper':
+            // writes into the checkout (like change_branch)
+            return locked(fn() => run([...$console, 'src:langHelper', '-n', '--', langHelperArgs($args)],
+                $keepalive));
         case 'ps':
             return run(['docker', 'ps', '-a', '--filter', 'label=com.docker.compose.project=' . PROJECT,
                 '--format', 'table {{.Label "com.docker.compose.service"}}\t{{.Names}}\t{{.Status}}\t{{.Image}}'],

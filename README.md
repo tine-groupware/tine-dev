@@ -731,6 +731,7 @@ reachable in the internal network `devctl-net`):
 | `restart_webpack` | `./console docker:webpackrestart`                                                    |
 | `exec`            | `sh -c <command>` in `web` or `e2etests` (tests, tine cli, ...)                      |
 | `tine_console`    | `./console tine:<install\|demodata\|clearcache\|test\|...> [args]`                    |
+| `lang_helper`     | `./console src:langHelper` for an app (mode `update` / `pot` / `potmerge` / `mo` / `statistics`, optional `language`), only validated values are passed |
 | `ps`, `logs`      | container status, log tail of a service (tine/PHP logs of web: `/workspace/logs`, below) |
 | `push`            | push the checked out branch to `origin`, only `pu/<DEVCTL_DEVELOPER>/...`, optionally force with lease |
 | `fetch`           | fetch a branch (any, e.g. of a merge request to review or build on) or the whole remote |
