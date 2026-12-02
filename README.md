@@ -768,6 +768,7 @@ TAIGA_USERNAME=...
 TAIGA_PASSWORD=...
 # TAIGA_TOKEN=...                                     (instead of username / password)
 # TAIGA_API_URL=https://api.taiga.io/api/v1          (default <host of TAIGA_URL>/api/v1)
+# TAIGA_ACCESS_TAG=ai                                 (default; only user stories with this tag are accessible)
 
 # Claude Code: an API key, or log in interactively in the container
 # ANTHROPIC_API_KEY=...
@@ -862,12 +863,18 @@ Taiga project, given by its URL (`TAIGA_URL`, e.g. `https://taiga.example.org/pr
 project). Clients reach it as MCP server `taiga` at `http://taigactl:3005/mcp` (`Authorization: Bearer
 ${MCP_AUTH_TOKEN}`, only in `devctl-net`). The Taiga credentials stay in taigactl, the client never sees them.
 
+*Access control:* the client only gets user stories tagged `ai` (`TAIGA_ACCESS_TAG`): only these are listed, read,
+changed or commented, user stories it creates get the tag, and it can't remove the tag. To hand a user story to the
+client, add the tag in Taiga; remove it to take the story away again. taigactl enforces this, whatever the Taiga user
+may do in Taiga.
+
 *Setup:*
 
 1. `.env`: `TAIGA_URL` (the project URL as shown in the browser) and the Taiga user the client acts as:
    `TAIGA_USERNAME` / `TAIGA_PASSWORD` (taigactl logs in and renews the token itself), or a fixed `TAIGA_TOKEN`.
    Preferably a separate Taiga user that is only member of this project. The API is expected at
    `<host of TAIGA_URL>/api/v1`; otherwise set `TAIGA_API_URL` (taiga.io: `https://api.taiga.io/api/v1`).
+   Another access tag than `ai`: `TAIGA_ACCESS_TAG`.
 2. `pullup.json`: add `"taigactl"` to `composeFiles` (next to `"aicoding"` and a client module).
 3. `docker compose up -d taigactl claude-code` - taigactl and the clients are not recreated by
    `./console docker:up`; the same after changing the settings.
@@ -878,14 +885,15 @@ ${MCP_AUTH_TOKEN}`, only in `devctl-net`). The Taiga credentials stay in taigact
 | tool | does |
 |------|------|
 | `get_project` | statuses, members, sprints and tags of the project (the names the other tools take) |
-| `list_user_stories`, `get_user_story` | user stories (filter by text, status, open / closed, assignee, sprint / backlog, tags); one by ref with description and comments |
+| `list_user_stories`, `get_user_story` | user stories tagged `ai` (filter by text, status, open / closed, assignee, sprint / backlog, tags); one by ref with description and comments |
 | `create_user_story`, `update_user_story` | create / change user stories (subject, description, status, assignee, sprint, tags; update optionally with a comment) |
 | `add_user_story_comment` | comment on a user story |
 
 Deleting is not possible with taigactl. *Usage:* just ask the client (skill `taiga`), e.g. `create a user story for
 ...`, `move #12 to "Ready for test" and comment the MR link`. *Errors:* `Taiga login failed` / HTTP 401 → credentials
 wrong or missing (step 1, 3). HTTP 403 / 404 → the Taiga user is no member of the project, or `TAIGA_URL` /
-`TAIGA_API_URL` is wrong. `docker logs taigactl` shows the requests.
+`TAIGA_API_URL` is wrong. `not accessible via taigactl` → the user story lacks the access tag. `docker logs taigactl`
+shows the requests.
 
 **Task board:** the skill `board` lets the client work tasks you queue as issues in an own, private gitlab project
 (e.g. `tine20/<initials>-ki-workflow`). Its issue board has one list per label: `To Do`, `In Progress`, `Feedback`,

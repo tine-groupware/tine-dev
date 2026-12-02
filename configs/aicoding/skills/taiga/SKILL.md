@@ -7,7 +7,7 @@ description: >-
 license: AGPL-3.0
 metadata:
   author: tine-dev with Claude Code
-  version: "1.0"
+  version: "1.1"
 ---
 
 # Taiga
@@ -16,6 +16,11 @@ metadata:
 
 The MCP server **taiga** (taigactl) works on one Taiga project only (set up by the user) - the tools take no
 project. The client has no Taiga credentials; they stay in taigactl.
+
+**Access:** only user stories with the access tag (`ai` unless the user configured another one - the tool
+descriptions name it) are visible and changeable. User stories you create get the tag, and updates keep it. Other
+stories don't appear in lists, and `get_user_story` etc. answer "not accessible via taigactl". Don't try to work
+around this - a person grants access by adding the tag in Taiga; ask the user if you need a story without it.
 
 * `get_project`: statuses, members (usernames), open sprints, tags - the names the other tools take. Call it
   before using a status / assignee / sprint you haven't seen yet.
@@ -41,4 +46,5 @@ project. The client has no Taiga credentials; they stay in taigactl.
   tine-dev, "AI coding clients" → Taiga) and run `docker compose up -d taigactl` on the host. Never ask for
   credentials in the chat.
 * HTTP 403 / 404: the Taiga user lacks access to the project, or the story doesn't exist. Tell the user, don't retry.
+* "not accessible via taigactl": the story lacks the access tag. Tell the user, don't retry.
 * "unknown status / member / sprint": the error lists the existing names - use one of them or ask the user.

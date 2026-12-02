@@ -17,6 +17,8 @@ services:
       TAIGA_USERNAME: "${TAIGA_USERNAME:-}"
       TAIGA_PASSWORD: "${TAIGA_PASSWORD:-}"
       TAIGA_TOKEN: "${TAIGA_TOKEN:-}"
+      # only user stories with this tag are accessible (default "ai")
+      TAIGA_ACCESS_TAG: "${TAIGA_ACCESS_TAG:-}"
     networks:
       - devctl-net
       # the Taiga server

@@ -6,6 +6,9 @@
  * The project is fixed by its URL (TAIGA_URL, e.g. https://taiga.example.org/project/my-project), the tools take no
  * project. The Taiga credentials (TAIGA_USERNAME / TAIGA_PASSWORD, or TAIGA_TOKEN) stay in this container, clients
  * authenticate with the shared MCP token (TAIGACTL_TOKEN = MCP_AUTH_TOKEN of tine-dev). Deleting is not offered.
+ * Access control: only user stories with the access tag (TAIGA_ACCESS_TAG, default "ai") are listed, read, changed
+ * or commented; created stories get the tag, updates can't remove it. A person grants access by adding the tag in
+ * Taiga.
  * Run by the PHP built-in server (router script), see Dockerfile and compose/taigactl.yml.
  */
 
@@ -14,6 +17,7 @@ declare(strict_types=1);
 const VERSION = '1.0.0';
 const PROTOCOL_VERSIONS = ['2025-06-18', '2025-03-26', '2024-11-05'];
 const MAX_OUTPUT = 20000;
+const DEFAULT_ACCESS_TAG = 'ai';
 
 class ToolError extends Exception
 {
@@ -42,6 +46,61 @@ function config(): array
 }
 
 /**
+ * the tag a user story needs to be accessible via taigactl (lower case - Taiga stores tags in lower case)
+ */
+function accessTag(): string
+{
+    $tag = mb_strtolower(trim((string)getenv('TAIGA_ACCESS_TAG')));
+    return $tag !== '' ? $tag : DEFAULT_ACCESS_TAG;
+}
+
+/**
+ * @return string[] tag names of a Taiga user story (tags are [name, color] pairs or names)
+ */
+function storyTags(array $story): array
+{
+    return array_values(array_filter(array_map(fn($t) => is_array($t) ? ($t[0] ?? null) : $t,
+        is_array($story['tags'] ?? null) ? $story['tags'] : []), 'is_string'));
+}
+
+function hasAccessTag(array $story): bool
+{
+    foreach (storyTags($story) as $tag) {
+        if (mb_strtolower(trim($tag)) === accessTag()) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/**
+ * the user story, or a ToolError if it lacks the access tag
+ */
+function assertAccess(array $story): array
+{
+    if (!hasAccessTag($story)) {
+        throw new ToolError('user story #' . ($story['ref'] ?? '?') . ' is not accessible via taigactl: only user '
+            . 'stories tagged "' . accessTag() . '" are. A person has to add the tag in Taiga to grant access.');
+    }
+    return $story;
+}
+
+/**
+ * the tags plus the access tag (once)
+ */
+function withAccessTag(array $tags): array
+{
+    $tags = array_values(array_filter(array_map(fn($t) => trim((string)$t), $tags), fn($t) => $t !== ''));
+    foreach ($tags as $tag) {
+        if (mb_strtolower($tag) === accessTag()) {
+            return $tags;
+        }
+    }
+    $tags[] = accessTag();
+    return $tags;
+}
+
+/**
  * the project with its statuses, members and milestones (sprints), loaded once per request
  */
 function project(): array
@@ -63,6 +122,7 @@ function projectId(): int
 function tools(): array
 {
     $project = config()['slug'];
+    $tag = accessTag();
     $int = fn(string $description, int $min = 1, ?int $max = null) => array_filter([
         'type' => 'integer', 'minimum' => $min, 'maximum' => $max, 'description' => $description,
     ], fn($v) => $v !== null);
@@ -89,34 +149,35 @@ function tools(): array
         ],
         [
             'name' => 'list_user_stories',
-            'description' => "List user stories of $project (backlog order). Without description - use "
-                . 'get_user_story for that.',
+            'description' => "List user stories of $project tagged \"$tag\" (backlog order; other stories are not "
+                . 'accessible). Without description - use get_user_story for that.',
             'inputSchema' => ['type' => 'object', 'properties' => [
                 'q' => ['type' => 'string', 'description' => 'text search (subject, ref)'],
                 'status' => ['type' => 'string', 'description' => 'status name'],
                 'closed' => ['type' => 'boolean', 'description' => 'only closed (true) or only open (false) stories'],
                 'assigned_to' => ['type' => 'string', 'description' => 'username of a project member'],
                 'milestone' => ['type' => 'string', 'description' => 'sprint name; "" = only stories in the backlog'],
-                'tags' => $strings('stories with all of these tags'),
+                'tags' => $strings("stories with all of these tags (\"$tag\" is always added)"),
                 'page' => $int('default 1 (30 per page)'),
             ]],
         ],
         [
             'name' => 'get_user_story',
-            'description' => "Get a user story of $project by its ref (#number) with description and comments.",
+            'description' => "Get a user story of $project tagged \"$tag\" by its ref (#number) with description "
+                . 'and comments.',
             'inputSchema' => ['type' => 'object', 'properties' => [
                 'ref' => $int('user story ref (the #number in Taiga)'),
             ], 'required' => ['ref']],
         ],
         [
             'name' => 'create_user_story',
-            'description' => "Create a user story in $project.",
+            'description' => "Create a user story in $project (gets the tag \"$tag\").",
             'inputSchema' => ['type' => 'object', 'properties' => $storyFields, 'required' => ['subject']],
         ],
         [
             'name' => 'update_user_story',
-            'description' => "Update a user story of $project (given fields only; tags replace the existing ones). "
-                . 'Optionally adds a comment in the same change.',
+            'description' => "Update a user story of $project tagged \"$tag\" (given fields only; tags replace the "
+                . "existing ones, \"$tag\" is kept). Optionally adds a comment in the same change.",
             'inputSchema' => ['type' => 'object', 'properties' => [
                 'ref' => $int('user story ref (the #number in Taiga)'),
             ] + $storyFields + [
@@ -125,7 +186,7 @@ function tools(): array
         ],
         [
             'name' => 'add_user_story_comment',
-            'description' => "Comment on a user story of $project.",
+            'description' => "Comment on a user story of $project tagged \"$tag\".",
             'inputSchema' => ['type' => 'object', 'properties' => [
                 'ref' => $int('user story ref (the #number in Taiga)'),
                 'comment' => ['type' => 'string', 'description' => 'markdown'],
@@ -180,14 +241,13 @@ function callTool(string $name, array $args)
                     $query['milestone'] = milestone((string)$args['milestone']);
                 }
             }
-            if (!empty($args['tags'])) {
-                $query['tags'] = implode(',', (array)$args['tags']);
-            }
+            // Taiga returns stories with all given tags; checked again below in case Taiga ignores the filter
+            $query['tags'] = implode(',', withAccessTag((array)($args['tags'] ?? [])));
             $response = request('GET', '/userstories', null, $query);
             return [
                 'total_count' => $response['headers']['x-pagination-count'] ?? null,
                 'has_next_page' => isset($response['headers']['x-pagination-next']),
-                'items' => array_map('story', $response['data']),
+                'items' => array_map('story', array_values(array_filter($response['data'], 'hasAccessTag'))),
             ];
         case 'get_user_story':
             $story = storyByRef($args);
@@ -200,10 +260,14 @@ function callTool(string $name, array $args)
             if (trim((string)($body['subject'] ?? '')) === '') {
                 throw new ToolError('subject: required');
             }
+            $body['tags'] = withAccessTag($body['tags'] ?? []);
             return story(api('POST', '/userstories', ['project' => projectId()] + $body));
         case 'update_user_story':
             $story = storyByRef($args);
             $body = storyBody($args);
+            if (isset($body['tags'])) {
+                $body['tags'] = withAccessTag($body['tags']);
+            }
             if (isset($args['comment']) && trim((string)$args['comment']) !== '') {
                 $body['comment'] = (string)$args['comment'];
             }
@@ -248,9 +312,12 @@ function ref(array $args): int
     return (int)$ref;
 }
 
+/**
+ * the user story of the ref - only if it has the access tag
+ */
 function storyByRef(array $args): array
 {
-    return api('GET', '/userstories/by_ref', null, ['ref' => ref($args), 'project' => projectId()]);
+    return assertAccess(api('GET', '/userstories/by_ref', null, ['ref' => ref($args), 'project' => projectId()]));
 }
 
 /**
@@ -264,7 +331,8 @@ function patchStory(array $story, array $body): array
         if ($e->getCode() !== 400 || stripos($e->getMessage(), 'version') === false) {
             throw $e;
         }
-        $current = api('GET', '/userstories/' . (int)$story['id']);
+        // a person may have removed the tag meanwhile
+        $current = assertAccess(api('GET', '/userstories/' . (int)$story['id']));
         return api('PATCH', '/userstories/' . (int)$story['id'], $body + ['version' => $current['version']]);
     }
 }
@@ -299,7 +367,7 @@ function story(array $s): array
         'is_closed' => $s['is_closed'] ?? null,
         'assigned_to' => $s['assigned_to_extra_info']['username'] ?? null,
         'sprint' => $s['milestone_name'] ?? null,
-        'tags' => array_map(fn($t) => is_array($t) ? ($t[0] ?? null) : $t, $s['tags'] ?? []),
+        'tags' => storyTags($s),
         'points' => $s['total_points'] ?? null,
         'owner' => $s['owner_extra_info']['username'] ?? null,
         'created' => $s['created_date'] ?? null,
@@ -563,8 +631,9 @@ try {
                 'protocolVersion' => $version,
                 'capabilities' => ['tools' => new stdClass()],
                 'serverInfo' => ['name' => 'tine-dev-taigactl', 'version' => VERSION],
-                'instructions' => 'Taiga user stories of the project ' . config()['slug'] . ' (only this project):'
-                    . ' list, read, create, update, comment. Statuses, members and sprints by name, see get_project.',
+                'instructions' => 'Taiga user stories of the project ' . config()['slug'] . ' (only this project) '
+                    . 'tagged "' . accessTag() . '" (only these): list, read, create, update, comment. Statuses, '
+                    . 'members and sprints by name, see get_project.',
             ]));
             return true;
         case 'ping':
