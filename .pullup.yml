@@ -1,0 +1,34 @@
+# Profiles of the stack, see README "pullup.yml". Own profiles and settings: pullup.yml (not committed) - its profiles
+# are added, profiles with the same name (also "default") replace the ones of this file.
+#
+#   ./console docker:up --profile NAME    selects a profile (kept until another one is selected)
+#
+# Settings outside of "profiles" apply to all profiles, the settings of a profile override them:
+#   composeFiles     modules of ./compose
+#   data             datasets (db tables, files, redis keys of a table prefix), see README "Datasets"
+#     mode: branch   one dataset per branch (default), data:use NAME selects another one
+#     mode: single   one dataset (name, default "tine")
+#     reinstall      src:changeBranch drops the dataset and installs it again (default of --reinstall)
+#     demodata       src:changeBranch reinstalls with demo data (default of --demodata)
+#   trustedServices  services allowed to mount the docker socket etc. (default traefik, devctl)
+
+profiles:
+  # local development
+  default:
+    composeFiles: [webpack, mailstack, xdebug, spam]
+
+  # local development and e2e tests
+  e2e:
+    composeFiles: [webpack, mailstack, xdebug, spam, e2etest]
+
+  # simulated production environment: ./console src:build first (README "Simulated production environment")
+  prodsim:
+    composeFiles: [build, mailstack, spam]
+
+  # AI coding clients (see README "AI coding clients"): no own datasets, every branch change reinstalls
+  ai:
+    composeFiles: [webpack, mailstack, spam, e2etest, aicoding, aicoding-claude-code]
+    data:
+      mode: single
+      reinstall: true
+      demodata: false

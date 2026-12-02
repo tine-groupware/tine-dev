@@ -49,6 +49,7 @@ class NpmCommand extends DockerCommand
             {$this->srcMount($io, 'tests', '/usr/share/tests')} \
             {$env['WEBPACK_IMAGE']} \
             sh -c 'cd /usr/share/tine20/Tinebase/js && npm {$input->getArgument('cmd')}'", $result_code); // --loglevel verbose
+        $this->cleanupNpmTmp();
         return $result_code;
     }
 }

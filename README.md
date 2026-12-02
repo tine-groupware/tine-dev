@@ -55,7 +55,8 @@ brew install node
 7. visit https://tine.local.tine-dev.de, login as `tine20admin` pw: `tine20admin`
 
 Note:
-In case tine stops working after a branch switch or computer restart run "./console tine:reinstall" WITHOUT stopping tine before that.
+In case tine stops working after a branch switch or computer restart run "./console tine:reinstall" WITHOUT stopping tine before that
+(it drops the dataset of the branch, see "Datasets").
 
 ## Optional
 
@@ -70,12 +71,85 @@ In case tine stops working after a branch switch or computer restart run "./cons
 ## Console Commands
 Run `./console` in tine-dev directory to see available Commands
 
-## pullup.json
+## pullup.yml
 
-To override default settings copy `.pullup.json` to `pullup.json`
+The stack is configured in profiles: `.pullup.yml` (committed) has the profiles `default` (local development),
+`e2e` (with the e2e test runner) and `ai` (AI coding clients, see "Datasets"). Own profiles and settings go into
+`pullup.yml` (not committed): its profiles are added, a profile with the same name replaces the one of
+`.pullup.yml` - also `default`.
+
+~~~yaml
+# pullup.yml
+trustedServices: [traefik, devctl]   # settings outside of "profiles" apply to all profiles
+profiles:
+  default:                           # replaces "default" of .pullup.yml
+    composeFiles: [webpack, mailstack, xdebug, spam, docs]
+  customer:
+    composeFiles: [webpack, mailstack, sso]
+~~~
 
 + composeFiles: docker sets up "modules". Take a look at `./compose` dir
-+ more: any wishes? > issue tracker 
++ data: datasets, see "Datasets"
++ trustedServices, ignoreConfig, builtImage: see below
+
+`./console docker:up --profile <name>` (`-p`) selects a profile; it is kept for all following commands (in
+`data/state.json`) until another one is selected. Without a selection the profile `default` is used.
+
+`pullup.json` still works as before (without profiles) as long as there is no `pullup.yml`.
+`./console pullup:migrate` turns it into the profile `default` of `pullup.yml` (the other settings apply to all
+profiles) and renames it to `pullup.json.bak`. `.pullup.json` is gone, see `.pullup.yml`.
+
+`./console docker:up` and `./console src:changeBranch` pull the images first: new images with updates are pushed
+under the same tag. `--no-pull` skips it (e.g. offline); images that can't be pulled (`src:build`, a locally
+built devctl) are used as they are.
+
+## Datasets
+
+A dataset is the data of a tine installation: the db tables of a table prefix, the files dir
+`/var/lib/tine20/files/<prefix>` and the redis keys with that prefix. The name of a dataset is the table prefix
+without `_`. The code is chosen independently (the checked out branch, or `--branch`); the npm cache always belongs
+to the major branch (`cache/node_modules_<major>`, `npm install` applies the differences of a feature branch).
+
+The profile setting `data` selects how datasets are used:
+
++ `mode: branch` (default, local development): several datasets side by side, switching without losing data.
+  Without a selection every branch has its own dataset: the branch name without `pu/<user>/`, lower case letters
+  and digits, the first 9 chars (`pu/cw/hr-qualifications` → `hrqualifi_`, `2026.11` → `202611_`).
+  Datasets of feature branches from before (7 chars incl. `pu/<user>`, e.g. `pucwhrq_`) are no longer found
+  automatically: `data:list` shows them, `data:use pucwhrq` keeps using one, `cleanup` removes them.
+  `./console data:use <name>` selects a dataset by name for all branches - e.g. a customer or a feature
+  (letters, digits, at most 9 chars) - and recreates the containers; `data:use --reset` goes back to the dataset of the
+  branch. A dataset not installed yet needs `./console tine:install`.
++ `mode: single`: one dataset (`name`, default `tine`) for all branches.
+
+Independent of which dataset is used: `./console src:changeBranch --reinstall` drops it and installs it again,
+`--demodata` (includes `--reinstall`) also creates demo data. The profile settings `reinstall` / `demodata` turn them
+on by default: the profile `ai` reinstalls on every branch change - no old data, no update problems.
+
+~~~yaml
+profiles:
+  ai:
+    composeFiles: [webpack, mailstack, spam, e2etest, aicoding, aicoding-claude-code]
+    data:
+      mode: single
+      name: tine
+      reinstall: true
+      demodata: true
+~~~
+
+Commands:
+
++ `./console data:list` - the datasets in the db (prefixes with an installed tine: tables, size), the active one marked with `*`
++ `./console data:use <name>` / `data:use --reset` - see above
++ `./console data:drop <name>...` - drops datasets: one `DROP TABLE` for all tables of the prefix (< 1 s,
+  `setup.php --uninstall` takes 7 - 14 s), the files dir and the redis keys
++ `./console tine:reinstall` - drops the active dataset, then installs it
++ `./console cleanup` - drops all datasets except the active one and removes the node_modules caches except the
+  one of the current major branch (`--data` / `--caches`: only one of both, `--all`: also the active ones and the
+  download caches of npm and composer, `--force`: without asking)
+
+`tine20.tableprefix` of `cli/config.yml` (a fixed table prefix) still works, `data:use` and `mode: single` take
+precedence.
 
 ## Simulated production environment (src:build)
 
@@ -86,21 +160,14 @@ environment (release image: compiled JS bundles, RELEASE mode, action queue work
 
 1. Stop and remove all containers: `./console docker:down`
 2. `./console src:build` — builds `tinegroupware/built:local` from the CI Dockerfile
-   (target `built`). A custom `--tag` is persisted to `pullup.json` automatically.
-3. Edit `pullup.json`: replace `"webpack"` with `"build"` and remove `"xdebug"` (the production image has no xdebug).  
-   Note: "build" must be the first entry in "composeFiles"!
-4. `./console docker:up` — the web container now runs the built image (app baked in,
-   no source mount).
-5. `./console tine:install` — installs tine (same command as the dev setup).
-    + Note: Docker re-uses an existing database.  
-      For a clean install run (while the containers are still up and running):
+   (target `built`). A custom `--tag` is persisted to `pullup.yml` (`pullup.json`) automatically.
+3. `./console docker:up --profile prodsim` — the profile `prodsim` of `.pullup.yml` has `"build"` instead of
+   `"webpack"` and no `"xdebug"` (the production image has no xdebug); the web container now runs the built image
+   (app baked in, no source mount). In an own profile: "build" must be the first entry in "composeFiles"!
+4. `./console tine:install` — installs tine (same command as the dev setup).
+    + Note: it re-uses an existing dataset (see "Datasets"). For a clean install: `./console tine:reinstall`
 
-          ./console tine:uninstall
-          docker compose exec cache redis-cli flushall
-          ./console tine:install
-          ./console docker:up
-
-Back to dev: restore `"webpack"` in `pullup.json`, run `./console docker:up` (and maybe a clean install as well).
+Back to dev: `./console docker:up --profile default` (and maybe a clean install as well).
 
 ## Fresh local dev environment
 
@@ -109,7 +176,7 @@ tine is installed without any output to keep the logs clean.
 All options can also be combined.
 
 WARNING: deletes all local docker images, volumes and networks!  
-WARNING: overwrites your local `pullup.json` file!
+WARNING: resets to the profile `default` of `.pullup.yml`: `pullup.yml` / `pullup.json` are renamed to `*.bak`!
 
     # default, all steps, silent tine:install
     ./scripts/fresh-dev.sh
@@ -117,7 +184,7 @@ WARNING: overwrites your local `pullup.json` file!
     # state wipe only, keeps images and volumes and caches, faster
     KEEP_IMAGES=1 ./scripts/fresh-dev.sh
 
-    # leaves pullup.json untouched
+    # leaves pullup.yml / pullup.json and the selected profile untouched
     KEEP_PULLUP=1 ./scripts/fresh-dev.sh
 
     # outputs tine:install logs for debugging
@@ -133,7 +200,7 @@ What it does (without any options):
     rm -rf tine20/tine20/Tinebase/js/node_modules
     rm -rf cache/node_modules_*
     rm -rf data/composer
-    cp .pullup.json pullup.json
+    mv pullup.yml pullup.yml.bak; mv pullup.json pullup.json.bak; rm data/state.json
     ./console docker:up --detached
     ./console tine:awaitdb
     ./console tine:install >/dev/null 2>&1
@@ -154,21 +221,24 @@ Sub paths of the checkout (`tine20/tine20`, `tests`, webpack build dirs, ...) ar
 symlinks in bind sources, so a symlink planted in the (container writable) checkout could mount any host
 dir. `volume.subpath` mounts don't follow symlinks. `./console docker:checkmounts` (also run by
 `docker:up` and `docker:webpackrestart`) rejects bind mounts of checkout sub paths,
-docker socket mounts, privileged mode etc. for services not in `pullup.json` `"trustedServices"`
+docker socket mounts, privileged mode etc. for services not in `"trustedServices"` (`pullup.yml` / `pullup.json`)
 (default `["traefik", "devctl"]`). After moving the checkout: `./console docker:down && docker volume rm
 tine20_tine20-src tine-dev-tine20-src` (neither compose nor `docker run` of `./console` recreate them, `docker:checkmounts`
 refuses to start).
 
 Switching branches: `./console src:changeBranch --git --branch <branch>` does the git checkout (without
-`--git`: after a checkout by hand), submodule update, then composer install, npm install, webpack restart and cache clear in one go
-(`--nonpm` skips npm). The dev web image is selected per branch (`main` → `tinegroupware/dev:main-8.5`,
-see `$imageMap` in `cli/Commands/Docker/DockerCommand.php`), so run `./console docker:up` afterwards.
+`--git`: after a checkout by hand), submodule update, then pull of the images, composer install, npm install,
+webpack restart (recreates the containers) and cache clear in one go (`--nonpm` skips npm, `--no-pull` the pull).
+The dev web image is selected per branch (`main` → `tinegroupware/dev:main-8.5`, see `$imageMap` in
+`cli/Commands/Docker/DockerCommand.php`). The dataset follows the profile, see "Datasets"; `--reinstall` /
+`--demodata` drop it and install it again (with demo data).
 
 ## Source tooling (runs in a container against your checkout)
 
 - `./console src:composer "<cmd>"` — composer in the Tine source context, e.g. `src:composer "require metaways/timezoneconverter"`
 - `./console src:npm "<cmd>"` — npm in `Tinebase/js`, e.g. `src:npm "install --save-dev <pkg>"`
-- `./console src:npminstall` — (re)install npm dependencies
+- `./console src:npminstall` — (re)install npm dependencies (`src:npm` / `src:npminstall` remove what npm left in
+  `data/npm-cache/_cacache/tmp` after interrupted runs, e.g. `git-clone*` dirs - they can use up all inodes)
 - `./console src:langHelper "<cmd>"` — translation helper, e.g. `src:langHelper "-- '-u --app Calendar'"`
 - `./console src:build` — build the simulated production image (see "Simulated production environment")
 
@@ -196,7 +266,7 @@ The `e2etest` compose module adds the container `e2etests` for the jest/puppetee
 one the e2e jobs of the tine CI use as well, built by the CI of this repo for amd64 and arm64. It uses Debian's
 chromium (puppeteer's own Chrome download has no linux/arm64 build).
 
-Add `"e2etest"` to `composeFiles` in `pullup.json`, then:
+Use the profile `e2e` (`./console docker:up -d --profile e2e`) or add `"e2etest"` to `composeFiles` of your profile, then:
 
 ~~~
 ./console docker:up
@@ -243,7 +313,7 @@ https://docs.local.tine-dev.de/. See `tine20/docs/developers/mkdocs.md`.
 
 ## Adding a compose module
 
-Create `compose/<name>.yml` (see the existing files), add `"<name>"` to `composeFiles` in `pullup.json`,
+Create `compose/<name>.yml` (see the existing files), add `"<name>"` to `composeFiles` of your profile in `pullup.yml`,
 then `./console docker:up`.
 
 # Links
@@ -474,7 +544,7 @@ Formerly this record had to be inserted manually via [phpMyAdmin](#open-tine20-i
     INSERT INTO tine20_auth_token (id, auth_token, account_id, valid_until, channels) VALUES ('longlongid', 'longlongtoken', (select id from tine20_accounts where login_name = "tine20admin"), ADDDATE(NOW(), INTERVAL 1 YEAR), '["broadcasthub"]');
 
 ## Development
-Follow the setup instructions above. Make sure to link your local tine Broadcasthub repository into the docker setup. Prior to run `./console docker:up` copy `.pullup.json` to `pullup.json` and change the entry `broadcasthub` to `broadcasthub-dev`. This way a development container for the tine Broadcasthub is ran rather than the production container. The development container has the following features (see `compose/broadcasthub-dev.yml` for complete setup):
+Follow the setup instructions above. Make sure to link your local tine Broadcasthub repository into the docker setup. Prior to run `./console docker:up` change the entry `broadcasthub` to `broadcasthub-dev`. in `composeFiles` of your profile (`pullup.yml`). This way a development container for the tine Broadcasthub is ran rather than the production container. The development container has the following features (see `compose/broadcasthub-dev.yml` for complete setup):
 
 * The tine Broadcasthub code is mounted from localhost into the container
 * DEBUG is set to full debug output. This output is displayed along with all other logs when `./console docker:up` is used to pullup the `tine20/docker` setup
@@ -540,7 +610,7 @@ First boot:
 
 # Use MySQL Instead of MariaDB
 
-add "mysql" to your pullup.json!
+add "mysql" to `composeFiles` of your profile!
 
 # https
 (From now ) Only https on port 443 is supported for services integrated in tine. Like tine itself (tine.local.tine-dev.de), broadcasthub (broadcasthub.local.tine-dev.de) or onlyoffice (onlyoffice.local.tine-dev.de). Backend only services like documentpreview and utility applications like phpmyadmin (localhost:4002
@@ -716,8 +786,12 @@ client has its own module, so only the client you actually use is started:
 | `githubctl`             | GitHub MCP server `githubctl` (optional, see GitHub below) |
 | `taigactl`              | Taiga MCP server `taigactl` (optional, see Taiga below) |
 
-~~~
-"composeFiles": [ ..., "aicoding", "aicoding-claude-code" ]
+The profile `ai` of `.pullup.yml` has them (`./console docker:up -d --profile ai`), together with one dataset that
+every `change_branch` drops and installs again (`data: {mode: single, reinstall: true}`, see "Datasets"). Or in an
+own profile:
+
+~~~yaml
+composeFiles: [..., aicoding, aicoding-claude-code]
 ~~~
 
 `./console` refuses to start if an `aicoding-*` client module is listed without `aicoding`.
@@ -728,11 +802,12 @@ reachable in the internal network `devctl-net`):
 
 | tool              | does                                                                                 |
 |-------------------|--------------------------------------------------------------------------------------|
-| `change_branch`   | `./console src:changeBranch` for the branch checked out (the client does the checkout) |
+| `change_branch`   | `./console src:changeBranch [--reinstall] [--demodata]` for the branch checked out (the client does the checkout) |
 | `up`              | `./console docker:up -d`                                                             |
 | `restart_webpack` | `./console docker:webpackrestart`                                                    |
 | `exec`            | `sh -c <command>` in `web` or `e2etests` (tests, tine cli, ...)                      |
 | `tine_console`    | `./console tine:<install\|demodata\|clearcache\|test\|...> [args]`                    |
+| `data_list` / `data_use` / `data_drop` / `cleanup` | `./console data:list`, `data:use <name>\|--reset`, `data:drop --force <names>`, `cleanup --force [--data\|--caches\|--all]` (see "Datasets"), names validated |
 | `lang_helper`     | `./console src:langHelper` for an app (mode `update` / `pot` / `potmerge` / `mo` / `statistics`, optional `language`), only validated values are passed |
 | `ps`, `logs`      | container status, log tail of a service (tine/PHP logs of web: `/workspace/logs`, below) |
 | `push`            | push the checked out branch to `origin`, only `pu/<DEVCTL_DEVELOPER>/...`, optionally force with lease |
@@ -818,7 +893,7 @@ never sees it.
    write - nothing else. Creating / editing advisories also needs the admin or security manager role on the
    repository.
 2. `.env`: `GITHUB_TOKEN=...` (optional `GITHUBCTL_REPO=owner/repo`, e.g. a test repo to try the write tools).
-3. `pullup.json`: add `"githubctl"` to `composeFiles` (next to `"aicoding"` and a client module).
+3. your profile in `pullup.yml`: add `"githubctl"` to `composeFiles` (next to `"aicoding"` and a client module).
 4. `docker compose up -d githubctl claude-code` - githubctl and the clients are not recreated by
    `./console docker:up`; the same after changing the token or the repo.
 5. Check in Claude Code: `/mcp` lists `github` as connected.
@@ -944,7 +1019,7 @@ git (and shell prompts showing git status) in a sub dir uses the nearest `.git`,
 `devctl-net` to its `networks` and the devctl MCP server to its config (plus `internal_network`/`external_network` as needed).
 Nothing in `aicoding.yml` needs to change.
 
-**Migrating from the old `opencode` module:** replace `"opencode"` in `pullup.json` with
+**Migrating from the old `opencode` module:** replace `"opencode"` in your profile (`pullup.yml`) with
 `"aicoding", "aicoding-opencode"` (and/or `"aicoding-claude-code"`), then run
 `docker compose up -d --remove-orphans` once (or `docker rm -f` the containers you dropped)
 and `./console docker:up`.
@@ -959,7 +1034,7 @@ opencode runs in server mode (`opencode serve`, port 4096), exposed via traefik.
    (or export them in your shell before `./console docker:up`).
    Alternatively adjust `configs/opencode/config/opencode.json` for your own LLM provider
    (do not commit API keys to the repo).
-2. Add `"aicoding", "aicoding-opencode"` to `composeFiles` in `pullup.json` and run `./console docker:up`.
+2. Add `"aicoding", "aicoding-opencode"` to `composeFiles` of your profile (`pullup.yml`, e.g. a copy of `ai`) and run `./console docker:up`.
 3. Open https://opencode.local.tine-dev.de/
    - OR run in shell:
    ~~~

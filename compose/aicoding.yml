@@ -30,7 +30,7 @@ services:
 
   devctl:
     # dockerfiles/devctl, built by the CI (tag devctl-image-<version>)
-    image: ghcr.io/tine-groupware/tine-dev/devctl:1.5.0
+    image: ghcr.io/tine-groupware/tine-dev/devctl:1.6.0
     container_name: devctl
     restart: unless-stopped
     environment:

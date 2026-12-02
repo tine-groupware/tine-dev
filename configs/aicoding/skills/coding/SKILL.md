@@ -29,14 +29,23 @@ Always in this order, each step finished before the next:
      local branch has own commits or diverged), stop and ask the user - never reset or rebase it on your own.
    * no local branch: `git checkout --no-track -b <branch> origin/<branch>`
    * uncommitted changes in the checkout: ask the user first (they are the user's work), don't stash or discard
-3. **Apply the branch to the stack:** devctl `change_branch` (submodules, images and db table prefix of the branch,
-   composer, npm, webpack, cache). Takes minutes - wait for the result. Without it the stack runs the new code against the
+3. **Apply the branch to the stack:** devctl `change_branch` (pull of the images, submodules, composer, npm, webpack,
+   cache, dataset). Takes minutes - wait for the result. Without it the stack runs the new code against the
    database of the previous branch: login hangs, tests fail for no reason.
-4. **Database:** devctl `tine_console`:
-   * `install` if the table prefix of the branch was never installed (errors about missing tables / setup)
-   * `reinstall` if it was installed with another code state (e.g. after big changes) - it drops the data of that
-     prefix: fine for major branches and MR branches, ask first on the user's own working branches
-5. **Demo data** (if asked for, or for manual tests / e2e tests): `tine_console` `demodata`.
+4. **Database:** the line `Dataset: <prefix> [(reinstall ...)]` of `change_branch` tells how the db is
+   handled:
+   * `reinstall` (profile `ai` does it on every change): the dataset was dropped and installed again (with demo data
+     if the line says so) - all data of before is gone, nothing to do
+   * without: the dataset (of the branch, or the one selected with `data_use`) is used as it is. `tine_console`
+     `install` if it was never installed (errors about missing tables / setup); `change_branch` `reinstall: true` if
+     it was installed with another code state (e.g. after big changes) - it drops the data of that dataset: fine for
+     major branches and MR branches, ask first on the user's own working branches and on a dataset the user selected
+5. **Demo data** (if asked for, or for manual tests / e2e tests): `change_branch` `demodata: true` (includes the
+   reinstall, same rule as above) or `tine_console` `demodata` on the existing dataset.
+
+Datasets: `data_list` shows them (the active one, installed or not). `data_use` (select a dataset by name, e.g. of a
+customer), `data_drop` and `cleanup` change or delete the user's data irreversibly - only when the user asked for it,
+with the names from `data_list`.
 6. Tell the user what was done and which branch the checkout and the stack are on now.
 
 ## Read the logs

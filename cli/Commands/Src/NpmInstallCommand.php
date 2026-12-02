@@ -24,10 +24,9 @@ class NpmInstallCommand extends DockerCommand
         parent::execute($input, $output);
         $io = new ConsoleStyle($input, $output);
 
-        $branch = $this->branch;
-        if (isset($this->config['tine20']['npminstall']['branchmatrix'][$branch])) {
-            $branch = $this->config['tine20']['npminstall']['branchmatrix'][$branch];
-        }
+        // cache key, not the branch
+        $branch = self::cacheKey($this->srcDir, $this->branch, $this->config);
+        $io->info("npm cache: $branch");
 
         if (in_array('compose/webpack.yml', $this->composeFiles)) {
             $io->infoWithTime('Running npm install ...');
@@ -101,23 +100,25 @@ class NpmInstallCommand extends DockerCommand
         return 0;
     }
 
+    /**
+     * the key of the dependency caches: the major branch (feature branches use the cache of the major branch they will
+     * be merged into, npm install applies their differences), tine20.npminstall.branchmatrix of cli/config.yml
+     * overrides it per branch
+     */
+    public static function cacheKey(string $srcDir, string $branch, array $config): string
+    {
+        return $config['tine20']['npminstall']['branchmatrix'][$branch]
+            ?? self::findMajorBranch($srcDir, $branch) ?? $branch;
+    }
+
     public function createBranchFolder($io, $branch, $nodeModulesPath) : string
     {
-        $major = self::findMajorBranch($this->srcDir, $branch);
         $branch = str_replace('/', '_', $branch);
         $branchFolder = $nodeModulesPath . '_' . $branch;
 
-        // feature branches (e.g. pu/cw/foo) start with the modules of the major branch they will be merged into,
-        // npm install then only applies the differences instead of installing everything (takes 15+ minutes).
-        // cp -a: keep the timestamps, otherwise the rsync into the checkout (-a: size + mtime) copies every file again
-        // even if the checkout already has the modules of the major branch
-        $majorFolder = $major !== null ? $nodeModulesPath . '_' . str_replace('/', '_', $major) : null;
-        if (!is_dir($branchFolder) && $majorFolder !== null && $majorFolder !== $branchFolder && is_dir($majorFolder)) {
-            $io->infoWithTime('initializing ' . $branchFolder . ' with ' . $majorFolder);
-            passthru('cp -a ' . escapeshellarg($majorFolder) . ' ' . escapeshellarg($branchFolder));
-            clearstatcache();
-        }
-
+        // a new major branch starts with the modules of the previous one, npm install then only applies the differences
+        // instead of installing everything (takes 15+ minutes). cp -a: keep the timestamps, otherwise the rsync into
+        // the checkout (-a: size + mtime) copies every file again
         if (!is_dir($branchFolder) && preg_match('/(20\d\d)\.11/', $branch, $matches)) {
             $year = intval($matches[1]);
             do {
@@ -160,6 +161,7 @@ class NpmInstallCommand extends DockerCommand
             $jsMount \
             {$env['WEBPACK_IMAGE']} \
             sh -c 'cd /usr/share/tine20/Tinebase/js && npm prune --no-optional --ignore-scripts'", $result_code); // --loglevel verbose
+        $this->cleanupNpmTmp();
         return $result_code;
     }
 }

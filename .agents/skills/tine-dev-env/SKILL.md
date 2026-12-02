@@ -1,6 +1,6 @@
 ---
 name: tine-dev-env
-description: "Use when working in the tine-dev repository (the Tine 2.0 Docker dev setup): starting/debugging the local dev stack (docker:up, tine:install), building the simulated-production image (./console src:build), editing compose/*.yml or pullup.json, the Tine license mechanism, or diagnosing install / license / trial banner / environment problems. Covers the dev vs prod-sim environments, the CI Dockerfile targets, the ./console command internals, and the 29-vs-30 application count."
+description: "Use when working in the tine-dev repository (the Tine 2.0 Docker dev setup): starting/debugging the local dev stack (docker:up, tine:install), building the simulated-production image (./console src:build), editing compose/*.yml or the profiles (.pullup.yml / pullup.yml), datasets (table prefixes), the Tine license mechanism, or diagnosing install / license / trial banner / environment problems. Covers the dev vs prod-sim environments, the CI Dockerfile targets, the ./console command internals, and the 29-vs-30 application count."
 ---
 
 # tine-dev environment setup
@@ -16,7 +16,7 @@ Read this first when you need to understand how the environment is wired before 
 
 | | Dev (default) | Prod-sim (`src:build`) |
 |---|---|---|
-| `pullup.json` composeFiles | `webpack, mailstack, xdebug, spam` | `build, mailstack, spam` |
+| profile (`.pullup.yml`) | `default`: `webpack, mailstack, xdebug, spam` | `prodsim`: `build, mailstack, spam` |
 | Web image | pre-built `tinegroupware/dev:<branch>-<php>` (no app code) | locally built `tinegroupware/built:*` (app baked in) |
 | App source | host bind-mounted at `/usr/share/tine20` (DEVELOPMENT mode) | baked into image (RELEASE mode, compiled JS) |
 | JS | webpack-dev-server container (uncompiled) | compiled FAT bundles in image |
@@ -34,7 +34,7 @@ DB setup and stores the license.
 ## Repo layout (key files)
 - `console` — PHP entrypoint; registers every command (see "Console commands").
 - `cli/Commands/Docker/DockerCommand.php` — base class. Builds the `docker compose` command,
-  derives env (`WEB_IMAGE`, `BUILT_IMAGE`, table prefix, `IMAGE_SUFFIX`), reads `pullup.json`.
+  derives env (`WEB_IMAGE`, `BUILT_IMAGE`, table prefix, `IMAGE_SUFFIX`), reads the profile (`App\Pullup`: `.pullup.yml` + `pullup.yml`, legacy `pullup.json`).
   Key methods: `getComposeString()`, `getComposeEnv()`, `initCompose()`, `active($name)`,
   `updateConfig()`, `getComposeConf()`.
 - `cli/Commands/Docker/DockerUpCommand.php` — `docker:up`.
@@ -43,12 +43,14 @@ DB setup and stores the license.
 - `cli/Commands/Src/BuildCommand.php` — `src:build` (builds the prod image).
 - `docker-compose.yml` — base services (traefik, db, cache, web). The dev `web` env sets
   `TINE20_LICENSE_PATH`, `TINE20_LOGGER_PRIORITY=7`, and mounts `./tine20/tests:/usr/share/tests/:ro`.
-- `compose/*.yml` — optional add-on services, merged in `pullup.json` order. `compose/build.yml`
+- `compose/*.yml` — optional add-on services, merged in the order of `composeFiles` of the profile. `compose/build.yml`
   is the prod-sim override of the `web` service. `compose/lessLogs.yml` lowers the dev log level
   to NOTICE (5).
-- `.pullup.json` — default config (`webpack, mailstack, xdebug, spam`).
-- `pullup.json` — your local override (copy of `.pullup.json` + edits). `src:build` writes
-  `builtImage` here.
+- `.pullup.yml` — profiles (`default`, `e2e`, `prodsim`, `ai`), selected with `docker:up --profile <name>` (kept in
+  `data/state.json`).
+- `pullup.yml` — own profiles and settings (a profile with the same name replaces the one of `.pullup.yml`).
+  `src:build` writes `builtImage` here. The legacy `pullup.json` is used as long as there is no `pullup.yml`
+  (`./console pullup:migrate`).
 - `tine20` — **symlink to a git checkout of the Tine 2.0 project**
   (`https://github.com/tine-groupware/tine.git`); link it with `ln -s /path/to/tine/repo tine20`
   or let `./console` clone it (`BaseCommand::getTineDir()` prompts when `tine20/tine20.php` is
@@ -67,14 +69,15 @@ DB setup and stores the license.
 
 How `./console` builds the docker command (see `DockerCommand.php`):
 - `getComposeString()` →
-  `WEB_IMAGE=… WEBPACK_IMAGE=… HOMEDIR=… IMAGE_SUFFIX=-arm64 TINE20_DATABASE_TABLEPREFIX=… BUILT_IMAGE=… docker compose -f docker-compose.yml -f compose/<each pullup.json entry>.yml`.
+  `WEB_IMAGE=… WEBPACK_IMAGE=… HOMEDIR=… IMAGE_SUFFIX=-arm64 TINE20_DATABASE_TABLEPREFIX=… BUILT_IMAGE=… docker compose -f docker-compose.yml -f compose/<each composeFiles entry of the profile>.yml`.
 - `getComposeEnv()` derives `WEB_IMAGE`/`WEBPACK_IMAGE` from `$imageMap` (keyed by major branch;
   `main` → `tinegroupware/dev:main-8.5`; other branches, e.g. `pu/cw/foo`, get the images of their
   major branch as the CI defines it: `CUSTOMER_` + `BASE_MAJOR_COMMIT_REF_NAME` from
   `tine20/ci/ci-config.yml` of the branch, see `findMajorBranch()`), `IMAGE_SUFFIX` = `-arm64` on Apple Silicon,
-  `TINE20_DATABASE_TABLEPREFIX` = 7 chars of the sanitized branch (or `tine20.tableprefix` from
-  config when < 9 chars), and `BUILT_IMAGE` from `pullup.json.builtImage`.
-- `initCompose()` reads `pullup.json` (falls back to `.pullup.json`); adds `compose/env.yml` if a
+  `TINE20_DATABASE_TABLEPREFIX` = the dataset (`_getTablePrefix()`: data mode `single` → `data.name`, else
+  `data:use`, `tine20.tableprefix` of `cli/config.yml`, the branch without `pu/<user>/`, 9 chars, see `branchDatasetName()`), and `BUILT_IMAGE` from
+  `builtImage`.
+- `initCompose()` reads the profile; adds `compose/env.yml` if a
   `.env` exists.
 - `active($name)` → is that compose file in the current set? Commands branch on it (e.g.
   `tine:install` runs `mailstack init`/`reset` only when mailstack is active, and always flushes
@@ -109,7 +112,7 @@ Symptom: login page shows `tine ® trial — Please contact Metaways Infosystems
 ## Building the prod image (src:build)
 - `./console src:build` runs, from the `tine20` repo:
   `docker build -f ci/dockerimage/Dockerfile --target built --build-arg PHP_IMAGE=php<ver> --build-arg RELEASE=… --build-arg CODENAME=<branch> --build-arg REVISION=<git short> --tag <tag> .`
-- Default tag `tinegroupware/built:local`; `--tag` is persisted to `pullup.json.builtImage`
+- Default tag `tinegroupware/built:local`; `--tag` is persisted to `builtImage` of `pullup.yml`
   (becomes the `BUILT_IMAGE` env for `docker:up`).
 - CI Dockerfile multi-stage targets: `php8.x` → `base` (nginx/php-fpm/supervisor/cron) →
   `source` (composer install) → `jsbuild` (webpack) → `build` (RELEASE mode:
@@ -122,17 +125,14 @@ Symptom: login page shows `tine ® trial — Please contact Metaways Infosystems
 docker image prune -a -f
 docker volume prune -f
 docker network prune -f
-cp .pullup.json pullup.json
-sed -i '' 's/"webpack"/"build"/g' pullup.json   # macOS sed; on Linux use: sed -i
-sed -i '' '/xdebug/d' pullup.json
 ./console src:build
-./console docker:up
+./console docker:up --profile prodsim
 ./console tine:install
 curl -k https://tine.local.tine-dev.de/health   # verify
 ```
 This mirrors the "Fail-safe commands" block in `README.md` § Simulated production environment
 (the README also documents a lighter everyday flow without the prune steps).
-Back to dev: restore `"webpack"` (and `"xdebug"`) in `pullup.json`, then `./console docker:up`.
+Back to dev: `./console docker:up --profile default`.
 
 ## Log output and speed: dev vs prod-sim
 The `tine:install` output differs drastically (dev ~46k lines, prod-sim ~40 lines) — this is
@@ -154,11 +154,11 @@ The `tine:install` output differs drastically (dev ~46k lines, prod-sim ~40 line
 - `compose/build.yml` uses `!override` (compose ≥ 2.24.4) to fully replace the `web` env/volumes.
   Any base `web` setting you need in prod-sim must be re-added there (license env + mount are
   already re-added). Other compose files (mailstack/spam/clamav) use plain lists and merge on top.
-- The built image has **no xdebug** — never add `"xdebug"` to `pullup.json` in prod-sim mode
+- The built image has **no xdebug** — never add `"xdebug"` to the `composeFiles` of a prod-sim profile
   (would break PHP-FPM startup).
 - The built image contains the app code but not the DB install — `tine:install` is required after
   `docker:up` in both modes.
-- `tine:install` reuses the existing DB. For a clean install use `tine:reinstall` (uninstall+install)
+- `tine:install` reuses the existing DB. For a clean install use `tine:reinstall` (drops the dataset, then install)
   or prune the volumes.
 - The same DB is shared between dev and prod-sim — switching modes does not wipe data.
 - After editing `opencode.json` or any config-time file, opencode must be restarted.

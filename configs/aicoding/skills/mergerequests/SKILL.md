@@ -25,7 +25,7 @@ In the tine-dev AI coding setup the client has no docker access and no git crede
   for the jobs of a pipeline). A plain MR comment (`create_merge_request_note`) needs `[Work Item: Create]` -
   without it, post the same text as a thread (`create_merge_request_thread`).
 * **devctl**: `fetch`, `push`, `change_branch`, `tine_console`, `exec` (web, e2etests), `up`, `restart_webpack`,
-  `ps`, `logs`.
+  `ps`, `logs`, `data_list` (datasets; `data_use`, `data_drop`, `cleanup` only when the user asks, see skill `coding`).
 
 ### Missing or insufficient gitlab tokens
 
@@ -72,12 +72,13 @@ with the MR specifics:
      locally, check it out and `git merge --ff-only origin/<branch>`)
    * MR of someone else: never commit to their branch - create an own branch on top of it:
      `git checkout --no-track -b pu/<you>/<topic> origin/<their branch>`
-3. **Apply the branch to the stack:** devctl `change_branch` (images and db table prefix of the branch, composer,
-   npm, webpack, cache). Takes minutes. Without it the stack runs the new code against the database of the previous
-   branch: login hangs, tests fail for no reason.
-4. **Database:** devctl `tine_console` `reinstall` (or `install` for a table prefix never installed before), plus
-   `demodata` if tests need demo data. reinstall drops the data of that table prefix - fine for MR branches, ask
-   before doing it on the user's own working branch.
+3. **Apply the branch to the stack:** devctl `change_branch` (pull of the images, composer, npm, webpack, cache,
+   dataset). Takes minutes. Without it the stack runs the new code against the database of the previous branch:
+   login hangs, tests fail for no reason.
+4. **Database:** the line `Dataset: ...` of `change_branch` says whether it reinstalled (profile `ai`: on every
+   change). Otherwise `change_branch` with `reinstall: true` (or `tine_console` `install` for a dataset never
+   installed before); `demodata: true` if tests need demo data (includes the reinstall). Reinstall drops the data
+   of that dataset - fine for MR branches, ask before doing it on the user's own working branch.
 5. **Run tests:** PHPUnit via `tine_console` `test` (e.g. `args: ["Admin_Controller_SchedulerTaskTest"]`), e2e tests
    via `exec` in `e2etests` (`npm test src/test/...`), see the skills `phpunit` and `e2etests` of the tine repo. Only the
    tests the change needs, the full suites run in the CI (skill `contributing`, "Which tests to run"). For a quick check of
