@@ -172,6 +172,37 @@ class DockerCommand extends BaseCommand
     }
 
     /**
+     * dir of the node_modules slots (see NpmInstallCommand::switchSlot()): <git dir of the tine checkout>/tine-dev/
+     * node_modules - on the file system of the checkout (renames), not indexed by IDEs, not seen by git status / clean
+     *
+     * @param bool $create create it if missing, else null if missing
+     */
+    public function npmSlotsDir(ConsoleStyle $io, bool $create = true): ?string
+    {
+        $gitDir = trim((string)shell_exec(self::git($this->getSrcRoot()) . 'rev-parse --absolute-git-dir 2>/dev/null'));
+        if ($gitDir === '' || is_link($gitDir) || !is_dir($gitDir)) {
+            $io->error('git dir of the tine checkout not found');
+            return null;
+        }
+        $dir = $gitDir;
+        foreach (['tine-dev', 'node_modules'] as $part) {
+            $dir .= "/$part";
+            // the checkout is writable for code running in the containers: never follow a symlink planted there
+            if (is_link($dir)) {
+                $io->error("$dir is a symlink");
+                return null;
+            }
+            if (!is_dir($dir) && (!$create || !mkdir($dir))) {
+                if ($create) {
+                    $io->error("can't create $dir");
+                }
+                return null;
+            }
+        }
+        return $dir;
+    }
+
+    /**
      * rm -rf without following symlinks
      */
     protected static function removeTree(string $path): void
@@ -386,7 +417,6 @@ class DockerCommand extends BaseCommand
             }
         }
         $conf['composeFiles'] = $conf['composeFiles'] ?? [];
-        $this->composeCommand = in_array('mutagen', $conf['composeFiles']) ? ['mutagen-compose'] : $this->composeCommand;
         $this->composeFiles = ['docker-compose.yml'];
         if (file_exists('.env')) {
             $this->composeFiles[] = 'compose/env.yml';
@@ -395,6 +425,15 @@ class DockerCommand extends BaseCommand
         $this->ignoreTineConfig = array_key_exists('ignoreConfig', $conf) && $conf['ignoreConfig'];
 
         if (array_key_exists('composeFiles', $conf)) {
+            // xdebug-mac was replaced by xdebug + macos (added below on macOS)
+            if (in_array('xdebug-mac', $conf['composeFiles'], true)) {
+                $io->getErrorStyle()->note('module "xdebug-mac" is gone, using "xdebug" (and "macos" on macOS) -'
+                    . " update {$this->configName()}");
+                $conf['composeFiles'] = array_values(array_unique(array_map(
+                    fn($name) => $name === 'xdebug-mac' ? 'xdebug' : $name, $conf['composeFiles'])));
+            }
+            // on macOS always, added below
+            $conf['composeFiles'] = array_values(array_diff($conf['composeFiles'], ['macos']));
             foreach ($conf['composeFiles'] as $compose) {
                 $filename = 'compose/' . $compose . '.yml';
                 if (file_exists($filename)) {
@@ -426,6 +465,12 @@ class DockerCommand extends BaseCommand
         if ($aiClients && !in_array('aicoding', $this->composeNames)) {
             $io->error($this->configName() . ': "' . implode('", "', $aiClients) . '" requires "aicoding" in composeFiles');
             exit();
+        }
+
+        if (self::isMacOs()) {
+            // host.docker.internal for xdebug etc., see compose/macos.yml
+            $this->composeNames[] = 'macos';
+            $this->composeFiles[] = 'compose/macos.yml';
         }
 
         if (!in_array('build', $this->composeNames) && !in_array('src-volumes', $this->composeNames)) {
@@ -531,6 +576,7 @@ class DockerCommand extends BaseCommand
             $env['TINE20_DIR'] = $this->getSrcRoot();
             $env['TINE_DEV_USER'] = self::hostUser();
             $env['TINE_DEV_ARM64'] = self::isArm64() ? '1' : '0';
+            $env['TINE_DEV_MACOS'] = self::isMacOs() ? '1' : '0';
 
             $env['IMAGE_SUFFIX'] = self::isArm64() ? '-arm64' : '';
             $env['TINE20_DATABASE_TABLEPREFIX'] = $this->_getTablePrefix();
@@ -623,13 +669,10 @@ class DockerCommand extends BaseCommand
 
     /**
      * Docker Compose v2 (the plugin, `docker compose`) of at least MIN_COMPOSE_VERSION - older versions fail with the
-     * mounts of the tine20-src volume. Not for mutagen-compose, it brings its own compose.
+     * mounts of the tine20-src volume
      */
     public function assertComposeVersion(ConsoleStyle $io): void
     {
-        if ($this->composeCommand !== ['docker', 'compose']) {
-            return;
-        }
         // e.g. "2.29.7", "v2.31.1", "2.30.0-desktop.1" (Docker Desktop) - only the numeric part counts
         preg_match('/(\d+\.\d+\.\d+)/', (string)shell_exec('docker compose version --short 2>/dev/null'), $matches);
         $version = $matches[1] ?? '';

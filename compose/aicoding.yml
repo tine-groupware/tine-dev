@@ -43,6 +43,7 @@ services:
       TINE_DEV_DIR: "${TINE_DEV_DIR}"
       TINE_DEV_USER: "${TINE_DEV_USER}"
       TINE_DEV_ARM64: "${TINE_DEV_ARM64}"
+      TINE_DEV_MACOS: "${TINE_DEV_MACOS}"
       HOME: "${HOMEDIR}"
       MYSQL_ROOT_PASSWORD: "${MYSQL_ROOT_PASSWORD:-root}"
       # tools fetch / push (optional): git token of the tine repo, pushes only pu/<DEVCTL_DEVELOPER>/...

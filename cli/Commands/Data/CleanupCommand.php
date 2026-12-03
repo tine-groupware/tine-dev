@@ -2,7 +2,6 @@
 
 namespace App\Commands\Data;
 
-use App\Commands\Src\NpmInstallCommand;
 use App\Commands\Tine\TineCommand;
 use App\ConsoleStyle;
 use Symfony\Component\Console\Input\InputInterface;
@@ -20,10 +19,10 @@ class CleanupCommand extends TineCommand
             ->setDescription('remove datasets and dependency caches no longer needed')
             ->setHelp(<<<'HELP'
 --data    drops all datasets (tables, files dir, redis keys of a table prefix) except the active one
---caches  removes the node_modules caches (cache/node_modules_*) except the one of the current major branch
-Without --data / --caches: both. --all: also the active dataset, the cache of the current major branch and the
-download caches of npm and composer (data/npm-cache, data/composer-cache). Docker images and volumes stay, see
-scripts/fresh-dev.sh.
+--caches  removes the node_modules of the other major branches (slots, see src:npminstall) and the caches from
+          before the slots (cache/node_modules_*, vendor slots)
+Without --data / --caches: both. --all: also the active dataset and the download caches of npm and composer
+(data/npm-cache, data/composer-cache). Docker images and volumes stay, see scripts/fresh-dev.sh.
 HELP
             )
             ->addOption('data', null, InputOption::VALUE_NONE, 'datasets')
@@ -61,13 +60,20 @@ HELP
 
     protected function cleanupCaches(ConsoleStyle $io, bool $all, bool $force): int
     {
-        $keep = 'node_modules_' . str_replace('/', '_', NpmInstallCommand::cacheKey($this->srcDir, $this->branch,
-                $this->config));
         $dirs = [];
-        foreach (glob($this->baseDir . '/cache/node_modules_*', GLOB_ONLYDIR) ?: [] as $dir) {
-            if ($all || basename($dir) !== $keep) {
-                $dirs[] = $dir;
+        // node_modules of the other majors (the ones of the current major are in the checkout)
+        $slots = $this->npmSlotsDir($io, false);
+        foreach ($slots === null ? [] : (scandir($slots) ?: []) as $entry) {
+            if (!in_array($entry, ['.', '..', 'current'], true)) {
+                $dirs[] = "$slots/$entry";
             }
+        }
+        // from before the slots: node_modules caches of strategy synced, vendor slots of tine-dev!185
+        foreach (glob($this->baseDir . '/cache/node_modules_*', GLOB_ONLYDIR) ?: [] as $dir) {
+            $dirs[] = $dir;
+        }
+        if ($slots !== null && is_dir(dirname($slots) . '/vendor') && !is_link(dirname($slots) . '/vendor')) {
+            $dirs[] = dirname($slots) . '/vendor';
         }
         if ($all) {
             foreach (['npm-cache', 'composer-cache'] as $name) {
@@ -80,22 +86,15 @@ HELP
             $io->info('no caches to remove');
             return 0;
         }
-        $list = implode(', ', array_map(fn($d) => substr($d, strlen($this->baseDir) + 1), $dirs));
-        if (!$force && !$io->confirm("remove $list?", false)) {
+        if (!$force && !$io->confirm('remove ' . implode(', ', $dirs) . '?', false)) {
             $io->info('nothing removed (without interaction: --force)');
             return 1;
         }
-        $failed = 0;
         foreach ($dirs as $dir) {
-            $io->infoWithTime('Removing ' . substr($dir, strlen($this->baseDir) + 1) . ' ...');
-            // beneath tine-dev, found by glob above (no symlinks: GLOB_ONLYDIR follows them, so check)
-            if (is_link($dir)) {
-                unlink($dir);
-                continue;
-            }
-            passthru('rm -rf ' . escapeshellarg($dir), $result_code);
-            $failed += $result_code === 0 ? 0 : 1;
+            $io->infoWithTime("Removing $dir ...");
+            // without following symlinks (the slots are in the checkout, writable for code running in the containers)
+            self::removeTree($dir);
         }
-        return $failed ? 1 : 0;
+        return 0;
     }
 }
