@@ -8,7 +8,7 @@ description: >-
 license: AGPL-3.0
 metadata:
   author: tine-dev with Claude Code
-  version: "1.0"
+  version: "1.1"
 ---
 
 # Draft security advisories from reports
@@ -105,4 +105,6 @@ maintainers. They are not part of this text because it becomes public when the a
 
 - When the fix is merged: `update_security_advisory` with `vulnerabilities` (`patched_versions`, adjusted
   `vulnerable_version_range`) - always send the complete list, it replaces the existing one.
+- Release day (skill `release`): the drafts the user chooses get the release as `patched_versions`; the user
+  publishes them.
 - Wrong report / not a vulnerability: `update_security_advisory` with `state: closed` (after asking).
