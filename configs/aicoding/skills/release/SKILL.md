@@ -56,8 +56,9 @@ devctl `fetch` (whole remote) if a tag is missing.
      `<= 2025.11.19` → `2025.11.20`) - propose it, change it only with the user's OK.
    - The description becomes public when the user publishes: point out internal URLs / hostnames, secrets or
      customer data in it - the user fixes them before publishing.
-4. **Previous release discussion:** `list_pinned_discussions` - a pinned discussion with the label `release` or a
-   release title of another version. None pinned → nothing to unpin.
+4. **Previous release discussion:** `list_pinned_discussions` - the pinned discussion in Announcements with a
+   release title (`New ... release: "<codename>" <version>`) of another version. Not by label alone: other
+   announcements (e.g. podcasts) carry `release` too and stay pinned. None pinned → nothing to unpin.
 5. **Existing state (re-run):** a discussion in Announcements with the version in its title already exists → reuse
    it, don't create a second one. Advisories that already have the patched versions → nothing to do for them.
 
@@ -65,7 +66,8 @@ devctl `fetch` (whole remote) if a tag is missing.
 
 In one message:
 
-- **Discussion** (category `Announcements`, label `release`), title by the kind of release:
+- **Discussion** (category `Announcements`, labels `release`, plus `security` for a security release - as the
+  earlier release discussions), title by the kind of release:
   - patch number 1: `New major release: "<codename>" <version>`
   - with advisories going out: `New security release: "<codename>" <version>`
   - otherwise: `New release: "<codename>" <version>`
@@ -75,7 +77,8 @@ In one message:
     information: <release url>`
   - with advisories, before that: `🚨 Security alert: ` and after it `It fixes several security issues (one
     security issue) - please update ASAP.` No titles or details of the advisories (not published yet), no count.
-  - same-day releases with the fixes: `"<codename>" <other version> got the fixes as well.`
+  - same-day releases with the fixes: `"<codename>" <other version> got the fixes as well.` (no link - such a
+    release often has no GitHub release)
 - **Advisories:** table of all drafts: GHSA (link) | summary | severity | current range | new `patched_versions` |
   credits | notes (internal URLs, odd range). Ask which of them go out with this release (all or a selection);
   only these get patched versions.
@@ -89,7 +92,8 @@ Changes requested → adjust and show again. Only after the OK go on.
 
 Stop at the first error and report it (what was written, what not).
 
-1. `create_discussion`: `category: "Announcements"`, title, body, `labels: ["release"]` (unless reused).
+1. `create_discussion`: `category: "Announcements"`, title, body, `labels: ["release"]` or
+   `["release", "security"]` (unless reused). Check the `labels` of the result.
    "unknown label" → nothing was created; the user creates the label `release` in the repository, then again.
 2. `update_security_advisory` per chosen advisory: `vulnerabilities` = the complete current list with `patched_versions`
    set in each entry (keep package, range, functions - the list replaces the existing one), or the per-line entries
