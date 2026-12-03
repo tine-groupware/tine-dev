@@ -37,3 +37,7 @@ profiles:
       reinstall: true
       demodata: false
 
+  # github releases, discussions, issues, security advisories, ...
+  github:
+    composeFiles: [aicoding, aicoding-claude-code, githubctl, taigactl]
+
