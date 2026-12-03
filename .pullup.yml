@@ -17,6 +17,10 @@ profiles:
   default:
     composeFiles: [webpack, mailstack, xdebug, spam]
 
+  # local development php/backend-only
+  php:
+    composeFiles: [mailstack, xdebug, spam]
+
   # local development and e2e tests
   e2e:
     composeFiles: [webpack, mailstack, xdebug, spam, e2etest]
@@ -32,3 +36,4 @@ profiles:
       mode: single
       reinstall: true
       demodata: false
+
