@@ -31,7 +31,7 @@ profiles:
 
   # AI coding clients (see README "AI coding clients"): no own datasets, every branch change reinstalls
   ai:
-    composeFiles: [webpack, mailstack, spam, e2etest, aicoding, aicoding-claude-code]
+    composeFiles: [webpack, mailstack, spam, e2etest, aicoding, aicoding-claude-code, docs]
     data:
       mode: single
       reinstall: true

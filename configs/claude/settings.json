@@ -1,5 +1,8 @@
 {
   "$schema": "https://schemastore.org",
+  "env": {
+    "DISABLE_AUTOUPDATER": "1"
+  },
   "permissions": {
     "deny": [
       "Read(./secrets/**)",
