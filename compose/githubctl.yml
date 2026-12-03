@@ -1,11 +1,11 @@
-# GitHub issues, discussions and repository security advisories of one repository (GITHUBCTL_REPO), see
-# dockerfiles/githubctl/githubctl.php. The token (GITHUB_TOKEN of .env, see README "Settings and tokens") stays
-# here, clients get http://githubctl:3004/mcp with "Authorization: Bearer ${MCP_AUTH_TOKEN}".
+# GitHub issues, discussions, release descriptions and repository security advisories of one repository
+# (GITHUBCTL_REPO), see dockerfiles/githubctl/githubctl.php. The token (GITHUB_TOKEN of .env, see README "Settings
+# and tokens") stays here, clients get http://githubctl:3004/mcp with "Authorization: Bearer ${MCP_AUTH_TOKEN}".
 
 services:
   githubctl:
     # dockerfiles/githubctl, built by the CI (tag githubctl-image-<version>)
-    image: ghcr.io/tine-groupware/tine-dev/githubctl:1.0.1
+    image: ghcr.io/tine-groupware/tine-dev/githubctl:1.1.0
     container_name: githubctl
     restart: unless-stopped
     environment:

@@ -1,19 +1,23 @@
 <?php
 /**
  * githubctl - MCP server (streamable HTTP) offering a fixed set of GitHub operations on one repository to AI coding
- * clients: issues, discussions and repository security advisories.
+ * clients: issues, discussions (incl. labels), release descriptions and repository security advisories.
  *
  * The GitHub token (GITHUB_TOKEN, a fine-grained PAT) stays in this container, clients authenticate with the shared
  * MCP token (GITHUBCTL_TOKEN = MCP_AUTH_TOKEN of tine-dev). The repository is fixed (GITHUBCTL_REPO), the tools take
  * no owner/repo. Security advisories can be created and updated as drafts only - publishing and requesting a CVE
- * is left to a person in the web UI. Run by the PHP built-in server (router script), see Dockerfile and
- * compose/aicoding.yml.
+ * is left to a person in the web UI. Of a release only the description (body) can be changed. Pinning discussions
+ * is not possible via the GitHub API (only listing the pinned ones). Run by the PHP built-in server (router script),
+ * see Dockerfile and compose/githubctl.yml.
  */
 
 declare(strict_types=1);
 
+const VERSION = '1.1.0';
 const PROTOCOL_VERSIONS = ['2025-06-18', '2025-03-26', '2024-11-05'];
 const MAX_OUTPUT = 20000;
+// release bodies are returned in slices of this many bytes (the whole tool result, JSON encoded, is cut at MAX_OUTPUT)
+const MAX_BODY = 12000;
 const API = 'https://api.github.com';
 const API_VERSION = '2022-11-28';
 const ECOSYSTEMS = ['rubygems', 'npm', 'pip', 'maven', 'nuget', 'composer', 'go', 'rust', 'erlang', 'actions', 'pub',
@@ -184,12 +188,20 @@ function tools(): array
             ], 'required' => ['number']],
         ],
         [
+            'name' => 'list_pinned_discussions',
+            'description' => "List the pinned discussions of $repo. Pinning / unpinning is not possible via the "
+                . 'GitHub API - a maintainer does it in the web UI.',
+            'inputSchema' => $none,
+        ],
+        [
             'name' => 'create_discussion',
-            'description' => "Create a discussion in $repo (public).",
+            'description' => "Create a discussion in $repo (public), optionally with labels.",
             'inputSchema' => ['type' => 'object', 'properties' => [
                 'category' => ['type' => 'string', 'description' => 'category name or slug, see list_discussion_categories'],
                 'title' => ['type' => 'string'],
                 'body' => ['type' => 'string', 'description' => 'markdown'],
+                'labels' => $strings('names of existing labels of the repository (e.g. "release"), checked before '
+                    . 'the discussion is created'),
             ], 'required' => ['category', 'title', 'body']],
         ],
         [
@@ -200,6 +212,31 @@ function tools(): array
                 'body' => ['type' => 'string', 'description' => 'markdown'],
                 'reply_to' => ['type' => 'string', 'description' => 'id of the (top level) comment to reply to'],
             ], 'required' => ['number', 'body']],
+        ],
+        // releases
+        [
+            'name' => 'get_release',
+            'description' => "Get a published release of $repo by its tag, incl. its description (body, markdown). "
+                . 'A long body comes in slices: if next_body_offset is not null, call again with body_offset = '
+                . 'next_body_offset for the rest.',
+            'inputSchema' => ['type' => 'object', 'properties' => [
+                'tag' => ['type' => 'string', 'description' => 'tag name, e.g. "2026.11.2"'],
+                'body_offset' => $int('offset of the body slice, default 0', 0),
+            ], 'required' => ['tag']],
+        ],
+        [
+            'name' => 'update_release',
+            'description' => "Change the description (body, markdown) of a published release of $repo (public) - "
+                . 'nothing else of the release. With keep_from the existing body from the first line starting with '
+                . 'keep_from on is kept and appended to body (e.g. keep_from "# Changelog": body replaces only the '
+                . 'text above the generated changelog). Without keep_from body replaces the whole description.',
+            'inputSchema' => ['type' => 'object', 'properties' => [
+                'tag' => ['type' => 'string', 'description' => 'tag name, e.g. "2026.11.2"'],
+                'body' => ['type' => 'string', 'description' => 'markdown: the new description, or with keep_from '
+                    . 'the new text above the kept part'],
+                'keep_from' => ['type' => 'string', 'description' => 'start of the line from which the existing '
+                    . 'body is kept, e.g. "# Changelog" (error if no line starts with it)'],
+            ], 'required' => ['tag', 'body']],
         ],
         // security advisories
         [
@@ -301,17 +338,20 @@ function callTool(string $name, array $args)
                         totalCount
                         pageInfo { hasNextPage endCursor }
                         nodes { number title url createdAt updatedAt closed isAnswered
-                            author { login } category { name } comments { totalCount } }
+                            author { login } category { name } comments { totalCount }
+                            labels(first: 10) { nodes { name } } }
                     }
                 }
             }', $vars);
-            return $data['repository']['discussions'];
+            $discussions = $data['repository']['discussions'];
+            $discussions['nodes'] = array_map('flattenLabels', $discussions['nodes'] ?? []);
+            return $discussions;
         case 'get_discussion':
             $data = graphqlRepo('query($owner: String!, $name: String!, $number: Int!, $after: String) {
                 repository(owner: $owner, name: $name) {
                     discussion(number: $number) {
                         id number title url body createdAt updatedAt closed isAnswered
-                        author { login } category { name }
+                        author { login } category { name } labels(first: 10) { nodes { name } }
                         comments(first: 50, after: $after) {
                             totalCount
                             pageInfo { hasNextPage endCursor }
@@ -324,18 +364,52 @@ function callTool(string $name, array $args)
             if (!($data['repository']['discussion'] ?? null)) {
                 throw new ToolError('discussion not found');
             }
-            return $data['repository']['discussion'];
+            return flattenLabels($data['repository']['discussion']);
+        case 'list_pinned_discussions':
+            $data = graphqlRepo('query($owner: String!, $name: String!) {
+                repository(owner: $owner, name: $name) {
+                    pinnedDiscussions(first: 10) {
+                        nodes { pinnedBy { login }
+                            discussion { number title url createdAt category { name }
+                                labels(first: 10) { nodes { name } } } }
+                    }
+                }
+            }');
+            return array_map(
+                fn($p) => flattenLabels($p['discussion'] ?? []) + ['pinned_by' => $p['pinnedBy']['login'] ?? null],
+                $data['repository']['pinnedDiscussions']['nodes'] ?? []);
         case 'create_discussion':
+            $title = required($args['title'] ?? '', 'title');
+            $body = required($args['body'] ?? '', 'body');
+            $labels = stringList($args['labels'] ?? [], 'labels');
             $category = category(required($args['category'] ?? '', 'category'));
+            // resolve the labels first: an unknown label must not leave a discussion without its labels behind
+            $labelIds = labelIds($labels);
             $data = graphql('mutation($input: CreateDiscussionInput!) {
-                createDiscussion(input: $input) { discussion { number title url } }
+                createDiscussion(input: $input) { discussion { id number title url } }
             }', ['input' => [
                 'repositoryId' => categories()['repositoryId'],
                 'categoryId' => $category['id'],
-                'title' => required($args['title'] ?? '', 'title'),
-                'body' => required($args['body'] ?? '', 'body'),
+                'title' => $title,
+                'body' => $body,
             ]]);
-            return $data['createDiscussion']['discussion'];
+            $discussion = $data['createDiscussion']['discussion'];
+            $result = pick($discussion, ['number', 'title', 'url']) + ['labels' => []];
+            if ($labelIds) {
+                try {
+                    $data = graphql('mutation($input: AddLabelsToLabelableInput!) {
+                        addLabelsToLabelable(input: $input) {
+                            labelable { ... on Discussion { labels(first: 10) { nodes { name } } } }
+                        }
+                    }', ['input' => ['labelableId' => $discussion['id'], 'labelIds' => $labelIds]]);
+                } catch (ToolError $e) {
+                    throw new ToolError("discussion #{$discussion['number']} was created ({$discussion['url']}), "
+                        . 'but adding the labels failed: ' . $e->getMessage());
+                }
+                $result['labels'] = array_column($data['addLabelsToLabelable']['labelable']['labels']['nodes'] ?? [],
+                    'name');
+            }
+            return $result;
         case 'add_discussion_comment':
             $data = graphqlRepo('query($owner: String!, $name: String!, $number: Int!) {
                 repository(owner: $owner, name: $name) { discussion(number: $number) { id } }
@@ -352,6 +426,22 @@ function callTool(string $name, array $args)
                 addDiscussionComment(input: $input) { comment { id url createdAt } }
             }', ['input' => $input]);
             return $data['addDiscussionComment']['comment'];
+
+        // ----------------------------------------------------------------------------------------- releases
+        case 'get_release':
+            $offset = $args['body_offset'] ?? 0;
+            $offset = is_string($offset) && ctype_digit($offset) ? (int)$offset : $offset;
+            if (!is_int($offset) || $offset < 0) {
+                throw new ToolError('body_offset: integer >= 0 required');
+            }
+            return release(releaseByTag($args), $offset);
+        case 'update_release':
+            $body = required($args['body'] ?? '', 'body');
+            $release = releaseByTag($args);
+            if (($args['keep_from'] ?? '') !== '') {
+                $body = rtrim($body) . keptPart((string)($release['body'] ?? ''), (string)$args['keep_from']);
+            }
+            return release(rest('PATCH', "$repo/releases/" . (int)$release['id'], ['body' => $body]));
 
         // ------------------------------------------------------------------------------ security advisories
         case 'list_security_advisories':
@@ -478,6 +568,96 @@ function advisory(array $a): array
         'collaborating_users' => logins($a['collaborating_users'] ?? []),
         'private_fork' => $a['private_fork']['html_url'] ?? null,
     ];
+}
+
+/**
+ * labels { nodes { name } } (GraphQL) -> labels: [name, ...]
+ */
+function flattenLabels(array $node): array
+{
+    if (isset($node['labels']['nodes'])) {
+        $node['labels'] = array_column($node['labels']['nodes'], 'name');
+    }
+    return $node;
+}
+
+/**
+ * @return string[]
+ */
+function stringList($value, string $field): array
+{
+    if (!is_array($value)) {
+        throw new ToolError("$field: list of strings required");
+    }
+    return array_values(array_unique(array_map(fn($v) => trim(required($v, $field)), $value)));
+}
+
+/**
+ * @param string[] $names
+ * @return string[] node ids of the labels of the repository
+ */
+function labelIds(array $names): array
+{
+    $ids = [];
+    foreach ($names as $labelName) {
+        $data = graphqlRepo('query($owner: String!, $name: String!, $label: String!) {
+            repository(owner: $owner, name: $name) { label(name: $label) { id } }
+        }', ['label' => $labelName]);
+        $id = $data['repository']['label']['id'] ?? null;
+        if (!$id) {
+            throw new ToolError("unknown label: $labelName (a maintainer has to create it in the repository labels "
+                . 'first) - nothing was created');
+        }
+        $ids[] = $id;
+    }
+    return $ids;
+}
+
+function releaseByTag(array $args): array
+{
+    $tag = required($args['tag'] ?? '', 'tag');
+    if (!preg_match('/^[A-Za-z0-9][A-Za-z0-9._+-]*$/', $tag)) {
+        throw new ToolError('tag: invalid tag name');
+    }
+    try {
+        return rest('GET', repoPath() . '/releases/tags/' . rawurlencode($tag));
+    } catch (ToolError $e) {
+        if (str_contains($e->getMessage(), 'HTTP 404')) {
+            throw new ToolError("no published release with the tag $tag (or the token can't read releases: "
+                . 'Contents: Read)');
+        }
+        throw $e;
+    }
+}
+
+/**
+ * the release with a slice of its body (bytes, cut at character boundaries, so that the result stays below MAX_OUTPUT)
+ */
+function release(array $r, int $offset = 0): array
+{
+    $body = (string)($r['body'] ?? '');
+    $length = strlen($body);
+    $slice = $offset < $length ? mb_strcut($body, $offset, MAX_BODY) : '';
+    $next = $offset + strlen($slice);
+    return pick($r, ['id', 'tag_name', 'name', 'html_url', 'draft', 'prerelease', 'created_at', 'published_at']) + [
+        'author' => $r['author']['login'] ?? null,
+        'body_length' => $length,
+        'body_offset' => $offset,
+        'next_body_offset' => $next < $length ? $next : null,
+        'body' => $slice,
+    ];
+}
+
+/**
+ * the part of $body from the first line starting with $marker on
+ */
+function keptPart(string $body, string $marker): string
+{
+    $pos = str_starts_with($body, $marker) ? 0 : strpos($body, "\n" . $marker);
+    if ($pos === false) {
+        throw new ToolError("keep_from: no line of the release body starts with \"$marker\" - nothing was changed");
+    }
+    return "\n\n" . substr($body, $pos === 0 ? 0 : $pos + 1);
 }
 
 /**
@@ -665,10 +845,12 @@ try {
             sendJson(200, rpcResult($id, [
                 'protocolVersion' => $version,
                 'capabilities' => ['tools' => new stdClass()],
-                'serverInfo' => ['name' => 'tine-dev-githubctl', 'version' => '1.0.1'],
-                'instructions' => "GitHub issues, discussions and repository security advisories of $owner/$name"
-                    . ' (only this repository). Issues, comments and discussions are public. Security advisories'
-                    . ' are created and updated as drafts only, a maintainer publishes them in the web UI.',
+                'serverInfo' => ['name' => 'tine-dev-githubctl', 'version' => VERSION],
+                'instructions' => "GitHub issues, discussions, release descriptions and repository security advisories"
+                    . " of $owner/$name (only this repository). Issues, comments, discussions and releases are"
+                    . ' public. Pinning discussions is not possible via the API (a maintainer does it in the web UI).'
+                    . ' Security advisories are created and updated as drafts only, a maintainer publishes them in'
+                    . ' the web UI.',
             ]));
             return true;
         case 'ping':

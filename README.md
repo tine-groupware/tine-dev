@@ -902,9 +902,9 @@ its push url starts with `DEVCTL_GIT_URL_PREFIX` and contains no credentials (th
 remote for that, ssh remotes are not supported. Merge requests are opened via gitlab-mcp. Note: anything pushed to
 `pu/...` can run in merge request pipelines, keep protected CI variables protected.
 
-**GitHub:** `githubctl` (`dockerfiles/githubctl`, module `githubctl`) is an MCP server for GitHub issues, discussions
-and repository security advisories of **one** repository (`GITHUBCTL_REPO`, default `tine-groupware/tine` - the
-tools take no repository). Clients reach it as MCP server `github` at `http://githubctl:3004/mcp`
+**GitHub:** `githubctl` (`dockerfiles/githubctl`, module `githubctl`) is an MCP server for GitHub issues, discussions,
+release descriptions and repository security advisories of **one** repository (`GITHUBCTL_REPO`, default
+`tine-groupware/tine` - the tools take no repository). Clients reach it as MCP server `github` at `http://githubctl:3004/mcp`
 (`Authorization: Bearer ${MCP_AUTH_TOKEN}`, only in `devctl-net`). `GITHUB_TOKEN` stays in githubctl, the client
 never sees it.
 
@@ -915,7 +915,9 @@ never sees it.
    expiry date (the organization may have to approve it). Repository permissions: Metadata: Read (set
    automatically), Issues: Read and write, Discussions: Read and write, Repository security advisories: Read and
    write - nothing else. Creating / editing advisories also needs the admin or security manager role on the
-   repository.
+   repository. Only for release day (skill `release`, changes the release description): Contents: Read and write -
+   GitHub has no narrower permission for releases (it would allow pushes to the repository, but githubctl only
+   offers reading and changing release descriptions).
 2. `.env`: `GITHUB_TOKEN=...` (optional `GITHUBCTL_REPO=owner/repo`, e.g. a test repo to try the write tools).
 3. your profile in `pullup.yml`: add `"githubctl"` to `composeFiles` (next to `"aicoding"` and a client module).
 4. `docker compose up -d githubctl claude-code` - githubctl and the clients are not recreated by
@@ -928,8 +930,10 @@ never sees it.
 |------|------|
 | `list_issues`, `search_issues`, `get_issue` | issues (incl. comments; search with GitHub search syntax) |
 | `create_issue`, `update_issue`, `add_issue_comment` | create / change issues (title, body, state, labels, assignees), comment |
-| `list_discussion_categories`, `list_discussions`, `get_discussion` | discussions (incl. comments and replies) |
-| `create_discussion`, `add_discussion_comment` | create a discussion, comment / reply |
+| `list_discussion_categories`, `list_discussions`, `get_discussion` | discussions (incl. labels, comments and replies) |
+| `create_discussion`, `add_discussion_comment` | create a discussion (optionally with labels), comment / reply |
+| `list_pinned_discussions` | the pinned discussions (pinning / unpinning itself has no GitHub API - web UI) |
+| `get_release`, `update_release` | a release by tag; change its description only (`keep_from`: keep e.g. the generated `# Changelog` part) |
 | `list_security_advisories`, `get_security_advisory` | repository security advisories (incl. triage and drafts) |
 | `create_security_advisory`, `update_security_advisory` | create / change an advisory as **draft** (state only `draft` / `closed`; credits, collaborators on update) |
 
@@ -955,8 +959,16 @@ CWE ids, sections Summary / Details / Impact / Affected versions / Fix / Detecti
 reporter (credits + collaborator), shows the plan, creates the drafts and lists the links. The report files stay
 untouched - delete them yourself when the drafts are fine.
 
+*Release day:* after the CI has created the GitHub release, ask e.g. `release day for 2026.11.2`: the skill `release`
+drafts the summary of the most important features and fixes and the announcement discussion (category
+Announcements, label `release`), lists the draft advisories, shows all of it and waits for your OK and your choice of
+advisories. Then it creates the discussion and sets the release as patched version of the chosen advisories; you
+publish them and pin the new / unpin the previous discussion in the web UI. At last it writes Summary, Security Issues (all
+published advisories of the release, with credits) and Discussion above the generated changelog of the release.
+
 *Errors:* `GITHUB_TOKEN is not set` / HTTP 401 → token missing or expired (step 1, 4). HTTP 403 / 404 → the token
-lacks a permission, or (advisories) your account lacks the role. `docker logs githubctl` shows the requests.
+lacks a permission (releases: Contents), or (advisories) your account lacks the role. `docker logs githubctl` shows
+the requests.
 
 **Taiga:** `taigactl` (`dockerfiles/taigactl`, module `taigactl`) is an MCP server for the user stories of **one**
 Taiga project, given by its URL (`TAIGA_URL`, e.g. `https://taiga.example.org/project/my-project` - the tools take no
