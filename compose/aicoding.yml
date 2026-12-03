@@ -30,7 +30,7 @@ services:
 
   devctl:
     # dockerfiles/devctl, built by the CI (tag devctl-image-<version>)
-    image: ghcr.io/tine-groupware/tine-dev/devctl:1.6.0
+    image: ghcr.io/tine-groupware/tine-dev/devctl:1.7.0
     container_name: devctl
     restart: unless-stopped
     environment:
@@ -49,6 +49,9 @@ services:
       # tools fetch / push (optional): git token of the tine repo, pushes only pu/<DEVCTL_DEVELOPER>/...
       # to DEVCTL_GIT_REMOTE, if its push url starts with DEVCTL_GIT_URL_PREFIX. The client never sees the token.
       GITLAB_GIT_TOKEN: "${GITLAB_GIT_TOKEN:-}"
+      # tools gitlab_artifact / gitlab_upload: the token of gitlab-mcp, the client never sees it
+      GITLAB_ACCESS_TOKEN: "${GITLAB_ACCESS_TOKEN:-}"
+      GITLAB_API_URL: "${GITLAB_API_URL:-}"
       DEVCTL_DEVELOPER: "${DEVCTL_DEVELOPER:-}"
       DEVCTL_GIT_URL_PREFIX: "${DEVCTL_GIT_URL_PREFIX:-https://gitlab.metaways.net/}"
       DEVCTL_GIT_REMOTE: "${DEVCTL_GIT_REMOTE:-origin}"
@@ -64,6 +67,8 @@ services:
       - /var/run/docker.sock:/var/run/docker.sock
       - "${TINE_DEV_DIR}:${TINE_DEV_DIR}"
       - "${TINE20_DIR}:${TINE20_DIR}"
+      # exchange dir of gitlab_artifact / gitlab_upload, /workspace/gitlab-files in the clients
+      - ./data/gitlab-files:/gitlab-files
     networks:
       - devctl-net
       # git fetch/push (tools fetch, push)

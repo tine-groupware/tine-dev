@@ -153,7 +153,9 @@ Reproduce before fixing - and say in the end whether a finding was reproduced or
 
 ## Verify the fix
 
-* The reproduction fails before and passes after the fix (keep the "before" numbers / screenshot).
+* The reproduction fails before and passes after the fix (keep the "before" numbers / screenshot). Screenshots for
+  the merge request: save them in `/workspace/gitlab-files` (e.g. `page.screenshot({path: ...})` of the e2e script,
+  copied there), devctl `gitlab_upload` returns the markdown for the description / a note.
 * All places that use the changed code: other views / dialogs / apps (`git grep` the class / function), edge cases
   (empty values, many values, narrow / long content, other users / grants), and that nothing else moved (e.g.
   elements without the feature look as before).

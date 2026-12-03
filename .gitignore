@@ -19,6 +19,10 @@
 !/data/advisories/
 /data/advisories/*
 !/data/advisories/.gitkeep
+# exchange dir of the devctl tools gitlab_artifact / gitlab_upload (screenshots etc.), the same
+!/data/gitlab-files/
+/data/gitlab-files/*
+!/data/gitlab-files/.gitkeep
 /vendor
 /cache
 /cli/config.yml

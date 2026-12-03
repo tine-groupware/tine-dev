@@ -194,8 +194,43 @@ function tools(): array
                 ],
             ],
         ],
+        [
+            'name' => 'gitlab_artifact',
+            'description' => 'Download one file of the artifacts of a gitlab job (e.g. a screenshot of a failed e2e test)'
+                . ' into /workspace/gitlab-files (job<id>-<file name>), to look at it. Max ' . (GITLAB_FILES_MAX >> 20)
+                . ' MB. Find the paths with get_pipeline_job_output / the job log.',
+            'inputSchema' => [
+                'type' => 'object',
+                'properties' => [
+                    'project' => ['type' => 'string', 'description' => 'project path, e.g. tine20/tine20'],
+                    'job_id' => ['type' => 'integer'],
+                    'path' => ['type' => 'string', 'description' => 'path of the file in the artifacts'],
+                ],
+                'required' => ['project', 'job_id', 'path'],
+            ],
+        ],
+        [
+            'name' => 'gitlab_upload',
+            'description' => 'Upload an image (png, jpeg, gif, webp, max 10 MB) from /workspace/gitlab-files to a gitlab'
+                . ' project (e.g. a screenshot of a fix) and get its markdown, e.g. for the description or a note of a'
+                . ' merge request (gitlab-mcp). Write the file there first, e.g. page.screenshot() of an e2e script.',
+            'inputSchema' => [
+                'type' => 'object',
+                'properties' => [
+                    'project' => ['type' => 'string', 'description' => 'project path, e.g. tine20/tine20'],
+                    'file' => ['type' => 'string', 'description' => 'file name in /workspace/gitlab-files'],
+                ],
+                'required' => ['project', 'file'],
+            ],
+        ],
     ];
 }
+
+// exchange dir of gitlab_artifact / gitlab_upload: data/gitlab-files of tine-dev, /workspace/gitlab-files in the clients
+const GITLAB_FILES = '/gitlab-files';
+const GITLAB_FILES_MAX = 20 << 20;
+const GITLAB_UPLOAD_MAX = 10 << 20;
+const GITLAB_UPLOAD_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp'];
 
 class ToolError extends Exception
 {
@@ -316,6 +351,11 @@ function callTool(string $name, array $args, callable $keepalive): string
             return locked(fn() => push((bool)($args['force'] ?? false), $keepalive));
         case 'fetch':
             return locked(fn() => fetch((string)($args['branch'] ?? ''), $keepalive));
+        case 'gitlab_artifact':
+            return gitlabArtifact(gitlabProject($args['project'] ?? null), (int)($args['job_id'] ?? 0),
+                (string)($args['path'] ?? ''));
+        case 'gitlab_upload':
+            return gitlabUpload(gitlabProject($args['project'] ?? null), (string)($args['file'] ?? ''));
     }
     throw new ToolError("unknown tool $name");
 }
@@ -378,6 +418,138 @@ function gitContext(bool $forPush): array
  *
  * @return array{int, int}|null
  */
+function gitlabProject($project): string
+{
+    if (!is_string($project) || !preg_match('#^[A-Za-z0-9][A-Za-z0-9_.-]*(/[A-Za-z0-9_.-]+)+$#', $project)
+        || str_contains($project, '..')) {
+        throw new ToolError('project must be a project path, e.g. tine20/tine20');
+    }
+    return $project;
+}
+
+/**
+ * request to the gitlab api with GITLAB_ACCESS_TOKEN (the token of gitlab-mcp - the client never sees it). A redirect
+ * (e.g. artifacts on object storage) is followed without the token.
+ *
+ * @return array{0: int, 1: string} status, body (at most $max bytes)
+ */
+function gitlabApi(string $method, string $path, ?string $body = null, array $headers = [], int $max = 1 << 20): array
+{
+    $token = (string)getenv('GITLAB_ACCESS_TOKEN');
+    $api = rtrim((string)getenv('GITLAB_API_URL'), '/');
+    if ($token === '' || !str_starts_with($api, 'https://')) {
+        throw new ToolError('GITLAB_ACCESS_TOKEN / GITLAB_API_URL (https) missing in devctl (.env of tine-dev)');
+    }
+    [$status, $data, $location] = httpRequest($method, "$api$path", array_merge(["PRIVATE-TOKEN: $token"], $headers),
+        $body, $max);
+    if (in_array($status, [301, 302, 303, 307, 308], true) && $method === 'GET' && str_starts_with($location, 'https://')) {
+        [$status, $data] = httpRequest('GET', $location, [], null, $max);
+    }
+    return [$status, $data];
+}
+
+/**
+ * @return array{0: int, 1: string, 2: string} status, body (at most $max bytes), location header
+ */
+function httpRequest(string $method, string $url, array $headers, ?string $body, int $max): array
+{
+    $context = stream_context_create(['http' => [
+        'method' => $method, 'ignore_errors' => true, 'follow_location' => 0, 'timeout' => 60,
+        'header' => $headers, 'content' => $body ?? '',
+    ]]);
+    $stream = @fopen($url, 'r', false, $context);
+    if ($stream === false) {
+        throw new ToolError('gitlab not reachable: ' . (error_get_last()['message'] ?? ''));
+    }
+    $status = 0;
+    $location = '';
+    foreach (stream_get_meta_data($stream)['wrapper_data'] ?? [] as $line) {
+        if (preg_match('#^HTTP/\S+ (\d+)#', $line, $m)) {
+            $status = (int)$m[1];
+        } elseif (preg_match('#^Location:\s*(\S+)#i', $line, $m)) {
+            $location = $m[1];
+        }
+    }
+    $data = (string)stream_get_contents($stream, $max + 1);
+    fclose($stream);
+    if (strlen($data) > $max) {
+        throw new ToolError('larger than ' . ($max >> 20) . ' MB');
+    }
+    return [$status, $data, $location];
+}
+
+function gitlabArtifact(string $project, int $jobId, string $path): string
+{
+    if ($jobId <= 0) {
+        throw new ToolError('job_id missing');
+    }
+    $parts = explode('/', $path);
+    if ($path === '' || strlen($path) > 500 || array_filter($parts, fn($p) => in_array($p, ['', '.', '..'], true))) {
+        throw new ToolError('path must be a relative path in the artifacts, e.g. tests/e2etests/screenshots/x.png');
+    }
+    [$status, $data] = gitlabApi('GET', '/projects/' . rawurlencode($project) . "/jobs/$jobId/artifacts/"
+        . implode('/', array_map('rawurlencode', $parts)), null, [], GITLAB_FILES_MAX);
+    if ($status !== 200) {
+        throw new ToolError("gitlab answered $status: " . substr($data, 0, 300));
+    }
+    $name = "job$jobId-" . substr(preg_replace('/[^A-Za-z0-9_.-]/', '_', end($parts)), 0, 100);
+    return "exit code: 0\nsaved to /workspace/gitlab-files/" . writeGitlabFile($name, $data) . ' (' . strlen($data) . ' bytes)';
+}
+
+/**
+ * writes into the exchange dir, which the clients can write too: flat, sanitized name, never through a symlink and
+ * never over an existing file (fopen x: O_CREAT|O_EXCL) - a new name instead
+ */
+function writeGitlabFile(string $name, string $data): string
+{
+    $name = ltrim($name, '.') ?: 'file';
+    for ($i = 0; $i < 100; $i++) {
+        $candidate = $i === 0 ? $name : preg_replace('/(\.[^.]*)?$/', "-$i\$1", $name, 1);
+        $handle = @fopen(GITLAB_FILES . "/$candidate", 'x');
+        if ($handle !== false) {
+            fwrite($handle, $data);
+            fclose($handle);
+            if ($owner = checkoutOwner()) {
+                @chown(GITLAB_FILES . "/$candidate", $owner[0]);
+                @chgrp(GITLAB_FILES . "/$candidate", $owner[1]);
+            }
+            return $candidate;
+        }
+    }
+    throw new ToolError('can\'t write to ' . GITLAB_FILES);
+}
+
+function gitlabUpload(string $project, string $file): string
+{
+    if (!preg_match('/^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$/', $file)) {
+        throw new ToolError('file must be the name of a file in /workspace/gitlab-files');
+    }
+    $path = GITLAB_FILES . "/$file";
+    clearstatcache();
+    // the clients can write the dir: no symlinks (they could point to secrets of devctl), only images
+    if (is_link($path) || !is_file($path) || dirname((string)realpath($path)) !== realpath(GITLAB_FILES)) {
+        throw new ToolError("$file is no file in /workspace/gitlab-files");
+    }
+    if (filesize($path) > GITLAB_UPLOAD_MAX) {
+        throw new ToolError('larger than ' . (GITLAB_UPLOAD_MAX >> 20) . ' MB');
+    }
+    $data = (string)file_get_contents($path, false, null, 0, GITLAB_UPLOAD_MAX + 1);
+    $type = (new finfo(FILEINFO_MIME_TYPE))->buffer($data);
+    if (!in_array($type, GITLAB_UPLOAD_TYPES, true) || strlen($data) > GITLAB_UPLOAD_MAX) {
+        throw new ToolError("$file is no image (" . $type . '), allowed: ' . implode(', ', GITLAB_UPLOAD_TYPES));
+    }
+    $boundary = 'devctl' . bin2hex(random_bytes(12));
+    $body = "--$boundary\r\nContent-Disposition: form-data; name=\"file\"; filename=\"$file\"\r\n"
+        . "Content-Type: $type\r\n\r\n$data\r\n--$boundary--\r\n";
+    [$status, $answer] = gitlabApi('POST', '/projects/' . rawurlencode($project) . '/uploads', $body,
+        ["Content-Type: multipart/form-data; boundary=$boundary"]);
+    $json = json_decode($answer, true);
+    if ($status !== 201 || !isset($json['markdown'])) {
+        throw new ToolError("gitlab answered $status: " . substr($answer, 0, 300));
+    }
+    return "exit code: 0\nmarkdown: {$json['markdown']}\nurl: {$json['url']}";
+}
+
 function checkoutOwner(): ?array
 {
     $st = @stat(getenv('TINE_DEV_DIR') . '/tine20');
