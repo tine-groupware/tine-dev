@@ -6,18 +6,18 @@
  * The project is fixed by its URL (TAIGA_URL, e.g. https://taiga.example.org/project/my-project), the tools take no
  * project. The Taiga credentials (TAIGA_USERNAME / TAIGA_PASSWORD, or TAIGA_TOKEN) stay in this container, clients
  * authenticate with the shared MCP token (TAIGACTL_TOKEN = MCP_AUTH_TOKEN of tine-dev). Deleting is not offered.
- * Access control: only user stories with the access tag (TAIGA_ACCESS_TAG, default "ai") are listed, read, changed
- * or commented; created stories get the tag, updates can't remove it. A person grants access by adding the tag in
- * Taiga.
+ * Access control: only user stories with the access tag (TAIGA_ACCESS_TAG, default "public-ai") are listed, read,
+ * changed or commented; created stories get the tag, updates can't remove it. A person grants access by adding the
+ * tag in Taiga.
  * Run by the PHP built-in server (router script), see Dockerfile and compose/taigactl.yml.
  */
 
 declare(strict_types=1);
 
-const VERSION = '1.0.0';
+const VERSION = '1.1.0';
 const PROTOCOL_VERSIONS = ['2025-06-18', '2025-03-26', '2024-11-05'];
 const MAX_OUTPUT = 20000;
-const DEFAULT_ACCESS_TAG = 'ai';
+const DEFAULT_ACCESS_TAG = 'public-ai';
 
 class ToolError extends Exception
 {

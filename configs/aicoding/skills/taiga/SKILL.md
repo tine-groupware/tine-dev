@@ -7,7 +7,7 @@ description: >-
 license: AGPL-3.0
 metadata:
   author: tine-dev with Claude Code
-  version: "1.1"
+  version: "1.2"
 ---
 
 # Taiga
@@ -17,7 +17,7 @@ metadata:
 The MCP server **taiga** (taigactl) works on one Taiga project only (set up by the user) - the tools take no
 project. The client has no Taiga credentials; they stay in taigactl.
 
-**Access:** only user stories with the access tag (`ai` unless the user configured another one - the tool
+**Access:** only user stories with the access tag (`public-ai` unless the user configured another one - the tool
 descriptions name it) are visible and changeable. User stories you create get the tag, and updates keep it. Other
 stories don't appear in lists, and `get_user_story` etc. answer "not accessible via taigactl". Don't try to work
 around this - a person grants access by adding the tag in Taiga; ask the user if you need a story without it.
