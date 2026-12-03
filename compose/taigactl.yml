@@ -6,7 +6,7 @@
 services:
   taigactl:
     # dockerfiles/taigactl, built by the CI (tag taigactl-image-<version>)
-    image: ghcr.io/tine-groupware/tine-dev/taigactl:1.0.0
+    image: ghcr.io/tine-groupware/tine-dev/taigactl:1.1.0
     container_name: taigactl
     restart: unless-stopped
     environment:
@@ -17,7 +17,7 @@ services:
       TAIGA_USERNAME: "${TAIGA_USERNAME:-}"
       TAIGA_PASSWORD: "${TAIGA_PASSWORD:-}"
       TAIGA_TOKEN: "${TAIGA_TOKEN:-}"
-      # only user stories with this tag are accessible (default "ai")
+      # only user stories with this tag are accessible (default "public-ai")
       TAIGA_ACCESS_TAG: "${TAIGA_ACCESS_TAG:-}"
     networks:
       - devctl-net
