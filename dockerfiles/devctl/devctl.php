@@ -210,6 +210,23 @@ function tools(): array
             ],
         ],
         [
+            'name' => 'gitlab_attachment',
+            'description' => 'Download an attachment of an issue, merge request or note (a markdown upload, link'
+                . ' /uploads/<secret>/<file name>, e.g. a docx template, an ics file, a pdf, a screenshot) into'
+                . ' /workspace/gitlab-files, to look at it. Max ' . (GITLAB_FILES_MAX >> 20) . ' MB. Images can also'
+                . ' be read inline with download_attachment of gitlab-mcp.',
+            'inputSchema' => [
+                'type' => 'object',
+                'properties' => [
+                    'project' => ['type' => 'string',
+                        'description' => 'project path of the issue / merge request, e.g. tine20/tine20'],
+                    'url' => ['type' => 'string', 'description' => 'link of the attachment as in the markdown,'
+                        . ' /uploads/<secret>/<file name> (or the full url)'],
+                ],
+                'required' => ['project', 'url'],
+            ],
+        ],
+        [
             'name' => 'gitlab_upload',
             'description' => 'Upload an image (png, jpeg, gif, webp, max 10 MB) from /workspace/gitlab-files to a gitlab'
                 . ' project (e.g. a screenshot of a fix) and get its markdown, e.g. for the description or a note of a'
@@ -226,7 +243,8 @@ function tools(): array
     ];
 }
 
-// exchange dir of gitlab_artifact / gitlab_upload: data/gitlab-files of tine-dev, /workspace/gitlab-files in the clients
+// exchange dir of gitlab_artifact / gitlab_attachment / gitlab_upload: data/gitlab-files of tine-dev,
+// /workspace/gitlab-files in the clients
 const GITLAB_FILES = '/gitlab-files';
 const GITLAB_FILES_MAX = 20 << 20;
 const GITLAB_UPLOAD_MAX = 10 << 20;
@@ -354,6 +372,8 @@ function callTool(string $name, array $args, callable $keepalive): string
         case 'gitlab_artifact':
             return gitlabArtifact(gitlabProject($args['project'] ?? null), (int)($args['job_id'] ?? 0),
                 (string)($args['path'] ?? ''));
+        case 'gitlab_attachment':
+            return gitlabAttachment(gitlabProject($args['project'] ?? null), (string)($args['url'] ?? ''));
         case 'gitlab_upload':
             return gitlabUpload(gitlabProject($args['project'] ?? null), (string)($args['file'] ?? ''));
     }
@@ -494,6 +514,31 @@ function gitlabArtifact(string $project, int $jobId, string $path): string
     }
     $name = "job$jobId-" . substr(preg_replace('/[^A-Za-z0-9_.-]/', '_', end($parts)), 0, 100);
     return "exit code: 0\nsaved to /workspace/gitlab-files/" . writeGitlabFile($name, $data) . ' (' . strlen($data) . ' bytes)';
+}
+
+/**
+ * an attachment (markdown upload) of an issue / MR / note via the api (gitlab >= 17.4, any role with read access)
+ */
+function gitlabAttachment(string $project, string $url): string
+{
+    // the link of the markdown /uploads/<secret>/<file name>, or a full url ending with it
+    if (strlen($url) > 1000 || !preg_match('#(?:^|/)uploads/([0-9a-f]{32})/([^/?\#]+)(?:[?\#].*)?$#', $url, $m)) {
+        throw new ToolError('url must be the link of the attachment: /uploads/<secret>/<file name>');
+    }
+    // percent-encoded as in the link (accents, spaces) or not: the bytes of the name stay as they are
+    $name = rawurldecode($m[2]);
+    if (in_array($name, ['.', '..'], true) || strlen($name) > 255 || preg_match('#[/\\\\\x00]#', $name)) {
+        throw new ToolError("invalid file name in $url");
+    }
+    [$status, $data] = gitlabApi('GET', '/projects/' . rawurlencode($project) . "/uploads/{$m[1]}/"
+        . rawurlencode($name), null, [], GITLAB_FILES_MAX);
+    if ($status !== 200) {
+        throw new ToolError("gitlab answered $status: " . substr($data, 0, 300));
+    }
+    $type = (new finfo(FILEINFO_MIME_TYPE))->buffer($data);
+    // the end of long names: keeps the extension
+    $file = writeGitlabFile(substr(preg_replace('/[^A-Za-z0-9_.-]/', '_', $name), -100), $data);
+    return "exit code: 0\nsaved to /workspace/gitlab-files/$file (" . strlen($data) . " bytes, $type)";
 }
 
 /**

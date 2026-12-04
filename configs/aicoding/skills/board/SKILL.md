@@ -60,6 +60,11 @@ gitlab-mcp tools: `list_labels`, `list_issues`, `get_issue`, `list_issue_discuss
 `update_issue`. Below, `To Do` etc. stand for the project's spelling of the label ("Label names of the project",
 once per run).
 
+Attachments in the description / notes (`/uploads/<secret>/<file name>`) are part of the task - look at them:
+images with gitlab-mcp `download_attachment` (project, secret, file name as in the link; shown inline - toolset
+`users`, `discover_tools` if it is missing), other files (docx, ics, pdf, ...) with devctl `gitlab_attachment`
+(project, link) into `/workspace/gitlab-files`.
+
 1. **Fetch what's waiting - always fresh from gitlab, never from an earlier list:** the user adds tasks while a run
    is going, so a list fetched at the start is stale after the first task. In this order:
    * `Feedback` issues with an answer: an unmarked, non-system note newer than the last 🤖 note. The user answers
