@@ -52,9 +52,9 @@ requests with a host name ("Host header is specified and is not an IP address or
   * connection refused / no route: `chrome-proxy` is not running, the compose file `e2etest` has to be active
   * empty reply: Chrome is not running or was started without the flags above - tell the user the command
 * e2e tests in it: devctl `exec` in `e2etests` with `TEST_BROWSER_URL=http://172.24.200.1:9222` (inline,
-  e.g. `TEST_BROWSER_URL=... npm test src/test/...`) - the test runs visibly in the user's Chrome. Details and the
-  workflow with the Claude in Chrome extension: README "Debug in a Running Browser" and skill `e2etests` of the tine
-  repo (from 2026.11).
+  e.g. `TEST_BROWSER_URL=... npm test src/test/...`) - the test runs visibly in the user's Chrome. Details: README
+  "Debug in a Running Browser" and skill `e2etests` of the tine repo (from 2026.11; inspection via
+  `cdp-inspect.js`, the Claude in Chrome extension is optional).
 * the tine URL in that Chrome is `https://tine.local.tine-dev.de` (the host's name, not the docker network's).
 
 ## Stack on a remote host
