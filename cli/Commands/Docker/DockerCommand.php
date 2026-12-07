@@ -148,7 +148,7 @@ class DockerCommand extends BaseCommand
     public static function validDatasetName(string $name): bool
     {
         // tine: table prefix at most 10 chars incl. "_" (Setup_Controller::MAX_DB_PREFIX_LENGTH)
-        return (bool)preg_match('/^[A-Za-z0-9]{1,6}$/', $name);
+        return (bool)preg_match('/^[A-Za-z0-9]{1,8}$/', $name);
     }
 
     /**
@@ -842,7 +842,7 @@ class DockerCommand extends BaseCommand
     public static function branchDatasetName(string $branch): string
     {
         $name = preg_replace('/[^a-z0-9]/', '', strtolower(preg_replace('#^pu/[^/]+/#i', '', $branch)));
-        return substr($name, 0, 6) ?: 'main';
+        return substr($name, 0, 8) ?: 'main';
     }
 
     /**
