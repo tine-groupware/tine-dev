@@ -344,9 +344,8 @@ chromium (puppeteer's own Chrome download has no linux/arm64 build).
 Use the profile `e2e` (`./console docker:up -d --profile e2e`) or add `"e2etest"` to `composeFiles` of your profile, then:
 
 ~~~
-./console docker:up
+./console docker:up                         # installs node_modules if package-lock.json changed
 ./console tine:demodata                     # some tests need demo data
-docker exec e2etests npm install            # once / after package.json changes
 docker exec e2etests npm test src/test/CrewScheduling/crewScheduling.test.js
 ~~~
 
@@ -757,6 +756,10 @@ Util docker images for docker dev and tine ci are build from this repo.
 
 There image specification should life in `./dockerfiles/<image name>`
 
+Exception: `monitor` and `monitor-dev` are built by the job `monitor_image` (see `.gitlab-ci.yml`) from the
+`tests/` dir of the tine20 checkout. Only `monitor-dev` is published on ghcr.io; `monitor` (for k8s) stays in our
+gitlab registry. Re-create the tag after the tests or puppeteer changed.
+
 The images are build by the ci. To trigger a build create a tag and push it. Resulting images will be pushed to ghrc.io (github container registry) and our gitlab container registry.
 
 The gitlab container registry dose not support multi architecture image. Images from there should only be used by the ci.
@@ -779,6 +782,7 @@ image name (normaly the same `./dockerfiles/<image name>`, see .gitlab-ci.yml). 
 * githubctl (like devctl)
 * taigactl (like devctl)
 * claude-code (app version = Claude Code version)
+* monitor, monitor-dev (app version = puppeteer image version)
 
 App version is the version of the base image / software. It is specified in `./dockerfiles/<image name>/.meta/app_version`. The `tag app_version` and `app_version file` muss match otherwise the ci will fail!
 Updating the app version: Update app version file and create a new tag.
@@ -809,6 +813,9 @@ it locally with exactly that name and tag - compose only pulls images that don't
 docker build -t ghcr.io/tine-groupware/tine-dev/puppeteer:22-mw1 \
   --build-arg APP_VERSION=$(cat dockerfiles/puppeteer/.meta/app_version) dockerfiles/puppeteer
 # images without .meta/app_version (e.g. devctl): leave out --build-arg
+# monitor-dev: build context is the tine20 tests dir
+docker build -t ghcr.io/tine-groupware/tine-dev/monitor-dev:22-mw1 --build-arg APP_VERSION=22-mw1 \
+  -f dockerfiles/monitor-dev/Dockerfile tine20/tests
 ~~~
 
 ## New image repository (first time image push)
@@ -1148,3 +1155,57 @@ Paths in the container:
 
 - `/workspace/tine20` — your Tine checkout (writable, work and commit here; git config, hooks etc. read-only)
 - no `/workspace/tine-dev` and no docker: the stack is controlled via the devctl MCP server (see above)
+
+# E2E Monitor
+
+Opens the bookmarks listed in `MONITOR_BOOKMARKS_JSON` (`tine20/tests/e2etests/.env.monitor`) in a real
+browser and checks that the target pages load. Triggered by the CLI method `Tinebase.monitoringCheckExternal`
+(Nagios result). The tine20 MR pipelines run it as job `js-e2e-monitor-tests-source`.
+Test details: `tine20/tests/e2etests/src/monitor/monitor.md`.
+
+## Quick start
+
+1. Add `"monitor"` to `composeFiles` in `pullup.json`.
+2. Set `'monitoringEnabled' => true` in the `externalMonitoring` section of
+   `configs/conf.d/custom.inc.php` (don't commit it).
+3. `./console docker:up` - installs `tine20/tests/e2etests/node_modules` if `package-lock.json` changed
+   (also after a branch switch: restart the container, e.g. `docker restart tine20-monitor-1`).
+4. **Create the quickstart bookmark yourself** (again after every `tine:install`): name `Metaways Impressum` and URL `https://www.tine-groupware.de/impressum`.
+5. Run it:
+
+       docker exec --user tine20 tine20-web-1 sh -c "cd /usr/share/tine20/ && php tine20.php --method Tinebase.monitoringCheckExternal"
+
+   Expected: `EXTERNAL MONITORING OK | ...`
+
+## Config (`externalMonitoring`)
+
+| Option | Default | Description |
+|--------|---------|-------------|
+| `monitoringEnabled` | `false` | Off: the method reports `EXTERNAL MONITORING INACTIVE` |
+| `serverUrl` | `http://monitor:3000` | Monitor server, reachable from the web container |
+| `requestTimeout` | `180` | Seconds; keep it above the server's run timeout (180 s) |
+
+k8s: same section in the deployed `config.inc.php`; env vars (e.g. `MONITOR_BOOKMARKS_JSON`) win
+over the `.env` files baked into the `monitor` image.
+
+## Results
+
+| Exit code | Message | Meaning |
+|-----------|---------|---------|
+| 0 | `INACTIVE` | `monitoringEnabled` is `false` |
+| 0 | `OK` | All targets loaded |
+| 1 | `WARN` | A run is already in progress |
+| 1 | `FAIL` | Target(s) failed, see `failedTests` / `errorMessages` |
+| 2 | `CRIT` | `serverUrl` missing, monitor server not reachable or invalid answer |
+
+`Error__Invalid_config_in_MONITOR_BOOKMARKS_JSON`: `MONITOR_BOOKMARKS_JSON` is missing or not valid JSON
+with a `targets` array.
+
+## Debugging
+
+    docker exec tine20-web-1 curl -s http://monitor:3000/health        # server up?
+    docker exec tine20-web-1 curl -s -X POST http://monitor:3000/run   # raw server answer
+    docker exec tine20-monitor-1 npm run test:monitor                  # raw jest output
+
+DEBUG/INFO lines in the output: add `"lessLogs"` to `pullup.json` and `./console docker:up`.
+
