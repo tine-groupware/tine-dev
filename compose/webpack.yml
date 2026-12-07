@@ -44,5 +44,4 @@ services:
       - traefik.http.routers.webpackport.entrypoints=webpacksecure
       - traefik.http.routers.webpackport.tls=true
     stop_grace_period: 1s
-    # writes the build dirs of the checkout: uid:gid of its owner, ./console passes TINE_DEV_USER (BaseCommand::hostUser)
-    user: "${TINE_DEV_USER:-1000:1000}"
+    user: "1000:1000"
