@@ -71,7 +71,7 @@ test:
   only:
     - master
 
-# Monitor images, build context = tests/ dir of the tine20 checkout (TINE20_BRANCH):
+# Monitor images, build context = tests/ dir of the tine20 checkout (branch = CI/CD variable TINE_VERSION_BE):
 #   tag monitor-dev-image-<version> -> monitor-dev: gitlab registry (amd64) + ghcr (amd64, arm64)
 #   tag monitor-image-<version>     -> monitor:     gitlab registry only (amd64)
 # <version> must match dockerfiles/<name>/.meta/app_version. Re-create the tag to rebuild.
@@ -90,9 +90,10 @@ monitor_image:
         echo "ERROR: tag app version '${APP_VERSION}' does not match dockerfiles/${IMAGE_NAME}/.meta/app_version"
         exit 1
       }
+      [ -n "${TINE_VERSION_BE}" ] || { echo "ERROR: CI/CD variable TINE_VERSION_BE (tine20 branch) is not set"; exit 1; }
     - cp $DOCKER_GIT_CONFIG /root/.gitconfig
     - apk add git
-    - git clone --depth 1 --branch ${TINE20_BRANCH} https://gitlab.metaways.net/tine20/tine20.git tine20
+    - git clone --depth 1 --branch ${TINE_VERSION_BE} https://gitlab.metaways.net/tine20/tine20.git tine20
     - echo "$CI_REGISTRY_PASSWORD" | docker login -u "$CI_REGISTRY_USER" "$CI_REGISTRY" --password-stdin
     # the dind service needs a few seconds to start
     - |
@@ -105,6 +106,7 @@ monitor_image:
     - |
       docker buildx build \
         --platform linux/amd64 \
+        --provenance=false \
         --build-arg APP_VERSION="${APP_VERSION}" \
         -f dockerfiles/${IMAGE_NAME}/Dockerfile \
         -t "${CI_REGISTRY_IMAGE}/${IMAGE_NAME}:${APP_VERSION}" \
