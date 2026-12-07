@@ -127,10 +127,12 @@ networks:
         - subnet: 172.24.0.0/16
 
 volumes:
+  # Tine files dir (all datasets, incl. the stored license). Removed by ./console docker:down together with
+  # the DB (lives in the db container), recreated on docker:up
   tinefiles:
   # the tine checkout (TINE20_DIR, set by ./console), sub paths are mounted with volume.subpath, see
-  # compose/src-volumes.yml. After moving the checkout: ./console docker:down && docker volume rm tine20_tine20-src
-  # tine-dev-tine20-src (the latter is the same for docker run of ./console, see DockerCommand::srcMount())
+  # compose/src-volumes.yml. Removed by ./console docker:down (recreated on docker:up), same for
+  # tine-dev-tine20-src (the docker run twin, see DockerCommand::srcMount())
   tine20-src:
     driver: local
     driver_opts:
