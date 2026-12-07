@@ -114,13 +114,17 @@ The profile setting `data` selects how datasets are used:
 
 + `mode: branch` (default, local development): several datasets side by side, switching without losing data.
   Without a selection every branch has its own dataset: the branch name without `pu/<user>/`, lower case letters
-  and digits, the first 9 chars (`pu/cw/hr-qualifications` → `hrqualifi_`, `2026.11` → `202611_`).
+  and digits, the first 8 chars (`pu/cw/hr-qualifications` → `hrqualif_`, `2026.11` → `202611_`).
   Datasets of feature branches from before (7 chars incl. `pu/<user>`, e.g. `pucwhrq_`) are no longer found
   automatically: `data:list` shows them, `data:use pucwhrq` keeps using one, `cleanup` removes them.
   `./console data:use <name>` selects a dataset by name for all branches - e.g. a customer or a feature
-  (letters, digits, at most 9 chars) - and recreates the containers; `data:use --reset` goes back to the dataset of the
+  (letters, digits, at most 8 chars) - and recreates the containers; `data:use --reset` goes back to the dataset of the
   branch. A dataset not installed yet needs `./console tine:install`.
 + `mode: single`: one dataset (`name`, default `tine`) for all branches.
+
+The DB lives in the `db` container: `./console docker:stop` keeps all datasets, `./console docker:down` wipes all of
+them - it removes the container with the DB and the volume `tine20_tinefiles` (files dirs and stored license) - run
+`./console tine:install` afterwards.
 
 Independent of which dataset is used: `./console src:changeBranch --reinstall` drops it and installs it again,
 `--demodata` (includes `--reinstall`) also creates demo data. The profile settings `reinstall` / `demodata` turn them
@@ -202,7 +206,9 @@ environment (release image: compiled JS bundles, RELEASE mode, action queue work
    `"webpack"` and no `"xdebug"` (the production image has no xdebug); the web container now runs the built image
    (app baked in, no source mount). In an own profile: "build" must be the first entry in "composeFiles"!
 4. `./console tine:install` — installs tine (same command as the dev setup).
-    + Note: it re-uses an existing dataset (see "Datasets"). For a clean install: `./console tine:reinstall`
+    + Note: after `docker:down` (step 1) the DB is empty, so this is a fresh install. Switching with
+      `docker:up --profile ...` without `docker:down` keeps the DB: `tine:install` re-uses the existing dataset
+      (see "Datasets"), for a clean install: `./console tine:reinstall`
 
 Back to dev: `./console docker:up --profile default` (and maybe a clean install as well).
 

@@ -75,7 +75,7 @@ How `./console` builds the docker command (see `DockerCommand.php`):
   major branch as the CI defines it: `CUSTOMER_` + `BASE_MAJOR_COMMIT_REF_NAME` from
   `tine20/ci/ci-config.yml` of the branch, see `findMajorBranch()`), `IMAGE_SUFFIX` = `-arm64` on Apple Silicon,
   `TINE20_DATABASE_TABLEPREFIX` = the dataset (`_getTablePrefix()`: data mode `single` → `data.name`, else
-  `data:use`, `tine20.tableprefix` of `cli/config.yml`, the branch without `pu/<user>/`, 9 chars, see `branchDatasetName()`), and `BUILT_IMAGE` from
+  `data:use`, `tine20.tableprefix` of `cli/config.yml`, the branch without `pu/<user>/`, 8 chars, see `branchDatasetName()`), and `BUILT_IMAGE` from
   `builtImage`.
 - `initCompose()` reads the profile; adds `compose/env.yml` if a
   `.env` exists.
@@ -122,17 +122,15 @@ Symptom: login page shows `tine ® trial — Please contact Metaways Infosystems
 
 ## Full prod-sim sequence (from scratch)
 ```
-./console docker:down
+./console docker:down   # also removes the tinefiles + tine20-src volumes; the DB is wiped with the db container
 docker image prune -a -f
-docker volume prune -f
 docker network prune -f
 ./console src:build
 ./console docker:up --profile prodsim
 ./console tine:install
 curl -k https://tine.local.tine-dev.de/health   # verify
 ```
-This mirrors the "Fail-safe commands" block in `README.md` § Simulated production environment
-(the README also documents a lighter everyday flow without the prune steps).
+`README.md` § Simulated production environment has the everyday flow (without the prune steps).
 Back to dev: `./console docker:up --profile default`.
 
 ## Log output and speed: dev vs prod-sim
@@ -160,6 +158,7 @@ The `tine:install` output differs drastically (dev ~46k lines, prod-sim ~40 line
 - The built image contains the app code but not the DB install — `tine:install` is required after
   `docker:up` in both modes.
 - `tine:install` reuses the existing DB. For a clean install use `tine:reinstall` (drops the dataset, then install)
-  or prune the volumes.
-- The same DB is shared between dev and prod-sim — switching modes does not wipe data.
+  or `docker:down` (the DB lives in the db container, no volume: wipes all datasets).
+- Dev and prod-sim share the same db container: switching with `docker:up --profile ...` keeps the data, the
+  documented sequences starting with `docker:down` wipe it.
 - After editing `opencode.json` or any config-time file, opencode must be restarted.

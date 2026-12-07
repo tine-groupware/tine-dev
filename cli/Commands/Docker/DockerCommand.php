@@ -825,7 +825,7 @@ class DockerCommand extends BaseCommand
         if ($data['mode'] === 'single') {
             $name = (string)($data['name'] ?? 'tine');
             if (!self::validDatasetName($name)) {
-                exit("[ERROR] invalid data.name '$name' in {$this->configName()} (letters, digits, at most 9 chars)" . PHP_EOL);
+                exit("[ERROR] invalid data.name '$name' in {$this->configName()} (letters, digits, at most 8 chars)" . PHP_EOL);
             }
             return "{$name}_";
         }
@@ -838,8 +838,8 @@ class DockerCommand extends BaseCommand
 
     /**
      * dataset of a branch: its name without "pu/<user>/" (locally there is one developer, the user would take most of
-     * the 9 chars), lower case letters and digits only, the first 9 chars (tine allows 10 incl. "_"), e.g.
-     * pu/cw/hr-qualifications -> hrqualifi, 2026.11 -> 202611
+     * the 8 chars), lower case letters and digits only, the first 8 chars (tine itself allows 10 incl. "_",
+     * Setup_Controller::MAX_DB_PREFIX_LENGTH), e.g. pu/cw/hr-qualifications -> hrqualif, 2026.11 -> 202611
      */
     public static function branchDatasetName(string $branch): string
     {
