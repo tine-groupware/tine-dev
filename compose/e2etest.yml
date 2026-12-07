@@ -1,6 +1,6 @@
 # e2e test runner (jest + puppeteer), see README "E2E tests"
 #
-#   docker exec e2etests npm install   # once / after package.json changes (AI clients: devctl exec)
+# node_modules: installed on container start if package-lock.json changed (AI clients: devctl exec)
 #   docker exec e2etests npm test src/test/CrewScheduling/crewScheduling.test.js
 
 services:
@@ -9,8 +9,17 @@ services:
     image: ghcr.io/tine-groupware/tine-dev/puppeteer:22-mw3
     container_name: e2etests
     working_dir: /tine20/tests/e2etests
-    # the image has no long running command, keep it running for exec sessions
-    command: [ "sleep", "infinity" ]
+    # npm ci if package-lock.json changed since the last install (same check in compose/monitor.yml),
+    # then keep running for exec sessions
+    command:
+      - sh
+      - -c
+      - |
+        lock=$$(sha256sum package-lock.json)
+        if [ "$$lock" != "$$(cat node_modules/.lock-hash 2>/dev/null)" ]; then
+          npm ci --no-audit --no-fund && echo "$$lock" > node_modules/.lock-hash
+        fi
+        exec sleep infinity
     init: true
     shm_size: 1gb
     environment:
