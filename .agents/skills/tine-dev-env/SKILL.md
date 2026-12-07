@@ -91,7 +91,8 @@ Symptom: login page shows `tine ® trial — Please contact Metaways Infosystems
   only if the var is set **and** the file exists.
 - At install time the license is stored into the filesdir volume
   (`/var/lib/tine20/files/<prefix>/Tinebase/license.pem`, the `tinefiles` volume); at runtime it
-  is read from there, **not** from `TINE20_LICENSE_PATH` — so it persists across `docker:up`.
+  is read from there, **not** from `TINE20_LICENSE_PATH` — so it persists across `docker:up`/`docker:stop`, but **not**
+  across `docker:down`: that removes the `tinefiles` volume and the `tine20-src` volumes -> reinstall (`tine:install`) after `docker:down`.
 - Without a stored license → trial banner, and 5 license-gated apps are skipped at install.
 - Test license (mounted in both dev and prod-sim):
   `tine20/tests/tine20/Tinebase/License/license_contract_MW-TEST-3.0.0.pem`.

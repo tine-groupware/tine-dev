@@ -151,6 +151,43 @@ Commands:
 `tine20.tableprefix` of `cli/config.yml` (a fixed table prefix) still works, `data:use` and `mode: single` take
 precedence.
 
+## Containers and modules (overview)
+
+Always running (`docker-compose.yml`):
+
+| container | does |
+|-----------|------|
+| `traefik` | reverse proxy, routes `*.local.tine-dev.de` (tine, mailcatcher, ...) to the containers |
+| `web`     | tine itself: nginx + PHP-FPM, runs your checkout (bind-mounted via the `tine20-src` volume) |
+| `db`      | MariaDB, the tine DB. Data lives in the container: `docker:down` wipes it, `docker:stop` keeps it |
+| `cache`   | Valkey (Redis compatible): tine cache, sessions and action queue |
+
+Modules most relevant for development (`compose/<name>.yml`, enabled in `composeFiles` of the profile,
+see "pullup.yml"; dev defaults in the profile `default` of `.pullup.yml`):
+
+| module | containers | does |
+|--------|------------|------|
+| `webpack`   | `webpack` | webpack dev server, builds the JS/CSS of your checkout on change (`./console docker:webpackrestart`) |
+| `xdebug`    | (`web`)   | enables xdebug in `web` for PhpStorm, see "Debugging with Xdebug" (`xdebug-mac` for macOS) |
+| `mailstack` | `postfix`, `dovecot`, `mailstack`, `mailcatcher` | mail server for the Felamimail app and mail accounts; all outgoing mail ends up in the mailcatcher, see "Mailcatcher" |
+| `spam`, `clamav` | (`web`), `clamav` | Felamimail spam suspicion feature config, virus scanner for files / attachments |
+| `e2etest`   | `e2etests`, `chrome-proxy` | jest + puppeteer test runner, see "E2E tests" |
+| `worker`    | (`web`)   | action queue workers (async jobs) in `web`, as in production |
+| `mysql`     | (`db`)    | MySQL instead of MariaDB |
+| `pma`       | `pma`     | phpMyAdmin for the tine DB |
+| `docservice`, `onlyoffice` | `document-preview`, `documentserver` | document previews, office editing |
+| `ldap`, `samba-ad` | `ldap`, `samba` | user backends instead of the SQL accounts (`pla` adds phpLDAPadmin) |
+| `broadcasthub`, `matrix`, `sso` | ... | live updates, chat, SSO/OIDC test server |
+| `aicoding`  | `devctl`, `gitlab-mcp` | infrastructure for AI coding clients (`aicoding-claude-code`, `aicoding-opencode`), see "AI coding clients" |
+| `build`, `src-volumes` | (`web`) | prod-sim image vs. dev mounts, see "Simulated production environment" |
+
+`(web)` / `(db)`: the module adds no container, it changes the config of an existing one.
+
+**devctl** (module `aicoding`): the AI coding clients get no docker access. devctl holds the docker socket
+and offers a fixed set of operations (change branch, `docker:up`, webpack restart, exec in `web` /
+`e2etests`, logs, git fetch/push) as an MCP server. It runs `./console` like on the host, but never
+recreates itself or the clients, and `docker:down` refuses to run inside it.
+
 ## Simulated production environment (src:build)
 
 The dev setup serves the app from your linked source (DEVELOPMENT mode) and serves
@@ -175,25 +212,43 @@ Use this script to clean up your dev environment and start 100% fresh.
 tine is installed without any output to keep the logs clean.  
 All options can also be combined.
 
-WARNING: deletes all local docker images, volumes and networks!  
+WARNING: wipes the DB (all datasets) and the tine-dev volumes `tine20_tinefiles`, `tine20_tine20-src`,
+`tine-dev-tine20-src` (via `docker:down`), and removes ALL unused docker images and networks on this machine
+(not with `KEEP_IMAGES=1`)!  
 WARNING: resets to the profile `default` of `.pullup.yml`: `pullup.yml` / `pullup.json` are renamed to `*.bak`!
 
     # default, all steps, silent tine:install
     ./scripts/fresh-dev.sh
 
-    # state wipe only, keeps images and volumes and caches, faster
+    # state wipe only (DB + tine-dev volumes), keeps images, networks and dependency caches, faster
     KEEP_IMAGES=1 ./scripts/fresh-dev.sh
 
     # leaves pullup.yml / pullup.json and the selected profile untouched
     KEEP_PULLUP=1 ./scripts/fresh-dev.sh
 
+    # keeps node_modules (skips the npm install of docker:up)
+    KEEP_NODE_MODULES=1 ./scripts/fresh-dev.sh
+
     # outputs tine:install logs for debugging
     TINE_INSTALL_LOGS=1 ./scripts/fresh-dev.sh
 
+    # no confirmation prompt (e.g. without a terminal); doesn't follow the logs at the end then
+    ASSUME_YES=1 ./scripts/fresh-dev.sh
+
+The script first prints what it is going to do (depending on the options) and asks for confirmation.
+
+Run it on the host. Inside the devctl container (AI coding clients) `./console docker:down` refuses to
+run, because `compose down` would stop devctl itself, so the script aborts there.
+
+The script aborts if `docker:down` can't remove a volume because a container
+still uses it (e.g. a `./console` container, or a stack of another checkout; containers of modules
+removed from the profile are removed by `docker:down`): stop that container and run it again.
+
 What it does (without any options):
 
+    # prints a summary, asks "Continue? [y/N]"
     ./console docker:down
-    docker volume rm tine20_tinefiles
+    # aborts if the volume tine20_tinefiles still exists
     docker image prune -a -f
     docker network prune -f
     rm -rf tine20/tine20/vendor
@@ -204,7 +259,7 @@ What it does (without any options):
     ./console docker:up --detached
     ./console tine:awaitdb
     ./console tine:install >/dev/null 2>&1
-    ./console docker:logs -f
+    docker compose ... logs -f   # after a key press, only with a terminal
 
 # Development
 
@@ -222,9 +277,11 @@ symlinks in bind sources, so a symlink planted in the (container writable) check
 dir. `volume.subpath` mounts don't follow symlinks. `./console docker:checkmounts` (also run by
 `docker:up` and `docker:webpackrestart`) rejects bind mounts of checkout sub paths,
 docker socket mounts, privileged mode etc. for services not in `"trustedServices"` (`pullup.yml` / `pullup.json`)
-(default `["traefik", "devctl"]`). After moving the checkout: `./console docker:down && docker volume rm
-tine20_tine20-src tine-dev-tine20-src` (neither compose nor `docker run` of `./console` recreate them, `docker:checkmounts`
-refuses to start).
+(default `["traefik", "devctl"]`). The volumes stay bound to the checkout they were created for: after moving the
+checkout (or when switching between two tine-dev environments on one machine) run `./console docker:down`, it
+removes `tine20_tine20-src` and `tine-dev-tine20-src` (recreated for the current checkout by `docker:up` /
+`./console`); with a stale volume `docker:checkmounts` refuses to start. If a volume is still in use,
+`docker:down` warns and exits 1: stop the containers using it, then `docker volume rm` it.
 
 Switching branches: `./console src:changeBranch --git --branch <branch>` does the git checkout (without
 `--git`: after a checkout by hand), submodule update, then pull of the images, composer install, npm install,
@@ -593,30 +650,6 @@ im tine container:
     ps aux | grep webpack
     kill [PID]
 
-# Use ramdisk for SQL Storage
-
-davor muss der alte db container gelöscht werden, sonst greift das mount nicht:
-
-    docker rm db
-
-ramdisk erzeugen:
-
-    sudo mkdir /mnt/ramdisk
-    sudo mount -t tmpfs -o size=512m tmpfs /mnt/ramdisk
-    
-wenn man mag, kann das mount in die /etc/fstab geschoben werden.
-    
-    tmpfs   /mnt/ramdisk tmpfs   nosuid,size=512M   0 0
-
-docker-compose:
-
-    # start docker with ramdisk & webpack
-    php scripts/docker.php webpack ramdisk
-
-achtung: man verliert natürlich seine db nach dem reboot!
-
-achtung 2: man darf sonst nichts in die ramdisk legen, sonst meckert mysql/maria
-
 # Sentry
 
 you need to add sentry to your /etc/hosts file (because of CSRF):
@@ -840,6 +873,10 @@ devctl mounts tine-dev and the checkout at their host paths and runs `./console`
 (`TINE_DEV_DIR`, `TINE_DEV_USER`, `TINE_DEV_ARM64`, `HOMEDIR` are passed by `./console`); it never
 recreates itself and the AI clients (`DEVCTL_SKIP_SERVICES`, their env may only be set in your shell). It never checks out - the client does
 the checkout in its container; fetch and push run via the tools of the same name.
+
+There is no devctl tool for `docker:down`, and `./console docker:down` refuses to run inside devctl
+(`DEVCTL_SKIP_SERVICES` is set): `compose down` would stop and remove devctl itself, killing `./console`
+before it removes the env-specific volumes. Run `docker:down` (and `scripts/fresh-dev.sh`) on the host.
 
 **Settings and tokens** (`.env` of tine-dev):
 

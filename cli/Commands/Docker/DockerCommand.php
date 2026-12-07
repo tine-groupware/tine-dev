@@ -27,6 +27,8 @@ class DockerCommand extends BaseCommand
     public const SRC_VOLUME = 'tine20_tine20-src';
     /** the same for docker run of ./console (src:composer, ...), created by docker run, see srcMount() */
     public const RUN_SRC_VOLUME = 'tine-dev-tine20-src';
+    /** volume tinefiles of docker-compose.yml (project tine20): Tine files dir, removed by docker:down (orphaned without the DB) */
+    public const FILES_VOLUME = 'tine20_tinefiles';
     /**
      * Docker Compose before 2.30 turned mounts of tine20-src with a trailing slash in the target into bind mounts of
      * the volume name (fixed by docker/compose#12208: "invalid mount path: 'tine20_tine20-src' mount path must be
@@ -621,7 +623,7 @@ class DockerCommand extends BaseCommand
                 . escapeshellarg($volume) . ' 2>/dev/null'));
             if ($device !== '' && $device !== $root) {
                 $io->error("volume $volume points to $device instead of $root, remove it: ./console docker:down"
-                    . " && docker volume rm $volume");
+                    . " (if the volume is still in use: stop the containers using it, then docker volume rm $volume)");
                 exit(1);
             }
         }
