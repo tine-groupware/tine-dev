@@ -20,7 +20,7 @@ class DataUseCommand extends TineCommand
             ->setDescription('select the dataset (table prefix) by name - e.g. of a customer or a feature - for all'
                 . ' branches, and recreate the containers')
             ->setHelp(<<<'HELP'
-The name is the table prefix without "_" (letters, digits, at most 9 chars), it is kept until data:use selects another one.
+The name is the table prefix without "_" (letters, digits, at most 8 chars), it is kept until data:use selects another one.
 --reset goes back to the dataset of the branch (the default). A dataset not installed yet needs ./console tine:install.
 Only for data mode branch: in data mode single (profile setting data.mode) there is only one dataset.
 HELP
@@ -41,7 +41,7 @@ HELP
             exit(1);
         }
         if ($name !== '' && !self::validDatasetName($name)) {
-            $io->error("invalid name '$name': letters, digits, at most 9 chars");
+            $io->error("invalid name '$name': letters, digits, at most 8 chars");
             exit(1);
         }
         $this->state()->set('dataset', $name !== '' ? $name : null);
