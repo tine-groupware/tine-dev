@@ -1,7 +1,8 @@
 <?php
 /**
  * githubctl - MCP server (streamable HTTP) offering a fixed set of GitHub operations on one repository to AI coding
- * clients: issues, discussions (incl. labels), release descriptions and repository security advisories.
+ * clients: issues, pull requests (read, review, merge), discussions (incl. labels, answer, close), release
+ * descriptions and repository security advisories.
  *
  * The GitHub token (GITHUB_TOKEN, a fine-grained PAT) stays in this container, clients authenticate with the shared
  * MCP token (GITHUBCTL_TOKEN = MCP_AUTH_TOKEN of tine-dev). The repository is fixed (GITHUBCTL_REPO), the tools take
@@ -13,11 +14,16 @@
 
 declare(strict_types=1);
 
-const VERSION = '1.1.0';
+const VERSION = '1.2.0';
 const PROTOCOL_VERSIONS = ['2025-06-18', '2025-03-26', '2024-11-05'];
 const MAX_OUTPUT = 20000;
 // release bodies are returned in slices of this many bytes (the whole tool result, JSON encoded, is cut at MAX_OUTPUT)
 const MAX_BODY = 12000;
+// patches of pull request files are cut at this many bytes
+const MAX_PATCH = 3000;
+const REVIEW_EVENTS = ['COMMENT', 'REQUEST_CHANGES', 'APPROVE'];
+const MERGE_METHODS = ['merge', 'squash', 'rebase'];
+const CLOSE_REASONS = ['RESOLVED', 'OUTDATED', 'DUPLICATE'];
 const API = 'https://api.github.com';
 const API_VERSION = '2022-11-28';
 const ECOSYSTEMS = ['rubygems', 'npm', 'pip', 'maven', 'nuget', 'composer', 'go', 'rust', 'erlang', 'actions', 'pub',
@@ -108,6 +114,7 @@ function tools(): array
             'description' => "List issues of $repo (newest first; pull requests are skipped).",
             'inputSchema' => ['type' => 'object', 'properties' => [
                 'state' => ['type' => 'string', 'enum' => ['open', 'closed', 'all'], 'default' => 'open'],
+                'sort' => ['type' => 'string', 'enum' => ['created', 'updated', 'comments'], 'default' => 'created'],
                 'labels' => ['type' => 'string', 'description' => 'comma separated label names'],
                 'since' => ['type' => 'string', 'description' => 'only issues updated at or after (ISO 8601)'],
                 'per_page' => $int('default 30', 1, 100),
@@ -164,6 +171,98 @@ function tools(): array
                 'body' => ['type' => 'string', 'description' => 'markdown'],
             ], 'required' => ['number', 'body']],
         ],
+        // pull requests
+        [
+            'name' => 'list_pull_requests',
+            'description' => "List pull requests of $repo (newest first).",
+            'inputSchema' => ['type' => 'object', 'properties' => [
+                'state' => ['type' => 'string', 'enum' => ['open', 'closed', 'all'], 'default' => 'open'],
+                'sort' => ['type' => 'string', 'enum' => ['created', 'updated'], 'default' => 'created'],
+                'per_page' => $int('default 30', 1, 100),
+                'page' => $int('default 1'),
+            ]],
+        ],
+        [
+            'name' => 'get_pull_request',
+            'description' => "Get a pull request of $repo: description, head / base, mergeability, the GitHub Actions "
+                . 'runs of the head commit (checks), reviews, review comments (at lines) and comments. mergeable '
+                . 'null: GitHub is still computing it, get again.',
+            'inputSchema' => ['type' => 'object', 'properties' => [
+                'number' => $int('pull request number'),
+                'comments_page' => $int('page of the comments and review comments (100 per page), default 1'),
+            ], 'required' => ['number']],
+        ],
+        [
+            'name' => 'list_pull_request_files',
+            'description' => "List the changed files of a pull request of $repo, with their patches (diff hunks, each "
+                . 'cut at ' . MAX_PATCH . ' bytes: patch_truncated). Without patches for an overview of many files.',
+            'inputSchema' => ['type' => 'object', 'properties' => [
+                'number' => $int('pull request number'),
+                'with_patch' => ['type' => 'boolean', 'default' => true],
+                'per_page' => $int('default 5 with patches, 100 without', 1, 100),
+                'page' => $int('default 1'),
+            ], 'required' => ['number']],
+        ],
+        [
+            'name' => 'create_pull_request_review',
+            'description' => "Review a pull request of $repo (public): event COMMENT, REQUEST_CHANGES or APPROVE, a "
+                . 'summary (body) and optional comments at lines of the diff.',
+            'inputSchema' => ['type' => 'object', 'properties' => [
+                'number' => $int('pull request number'),
+                'event' => ['type' => 'string', 'enum' => REVIEW_EVENTS],
+                'body' => ['type' => 'string', 'description' => 'markdown, required for COMMENT and REQUEST_CHANGES'],
+                'commit_id' => ['type' => 'string', 'description' => 'sha of the reviewed head commit (default: the '
+                    . 'current head)'],
+                'comments' => [
+                    'type' => 'array',
+                    'description' => 'comments at lines of the diff',
+                    'items' => [
+                        'type' => 'object',
+                        'properties' => [
+                            'path' => ['type' => 'string', 'description' => 'path of the file'],
+                            'line' => $int('line in the new file (side RIGHT) or the old file (side LEFT), part '
+                                . 'of the diff'),
+                            'side' => ['type' => 'string', 'enum' => ['RIGHT', 'LEFT'], 'default' => 'RIGHT'],
+                            'start_line' => $int('first line of a comment on several lines (same side)'),
+                            'body' => ['type' => 'string', 'description' => 'markdown'],
+                        ],
+                        'required' => ['path', 'line', 'body'],
+                    ],
+                ],
+            ], 'required' => ['number', 'event']],
+        ],
+        [
+            'name' => 'reply_to_review_comment',
+            'description' => "Reply to a review comment (thread at a line) of a pull request of $repo (public).",
+            'inputSchema' => ['type' => 'object', 'properties' => [
+                'number' => $int('pull request number'),
+                'comment_id' => $int('id of the first review comment of the thread'),
+                'body' => ['type' => 'string', 'description' => 'markdown'],
+            ], 'required' => ['number', 'comment_id', 'body']],
+        ],
+        [
+            'name' => 'update_pull_request',
+            'description' => "Update a pull request of $repo: title, body, state (closed: close without merging, "
+                . 'open: reopen). Labels / assignees: update_issue with the number of the pull request.',
+            'inputSchema' => ['type' => 'object', 'properties' => [
+                'number' => $int('pull request number'),
+                'title' => ['type' => 'string'],
+                'body' => ['type' => 'string', 'description' => 'markdown'],
+                'state' => ['type' => 'string', 'enum' => ['open', 'closed']],
+            ], 'required' => ['number']],
+        ],
+        [
+            'name' => 'merge_pull_request',
+            'description' => "Merge a pull request of $repo into its base branch. sha = the reviewed head commit: "
+                . 'GitHub refuses the merge if the head has changed since.',
+            'inputSchema' => ['type' => 'object', 'properties' => [
+                'number' => $int('pull request number'),
+                'sha' => ['type' => 'string', 'description' => 'sha of the reviewed head commit (40 hex chars)'],
+                'merge_method' => ['type' => 'string', 'enum' => MERGE_METHODS, 'default' => 'merge'],
+                'commit_title' => ['type' => 'string', 'description' => 'title of the merge / squash commit'],
+                'commit_message' => ['type' => 'string', 'description' => 'message of the merge / squash commit'],
+            ], 'required' => ['number', 'sha']],
+        ],
         // discussions
         [
             'name' => 'list_discussion_categories',
@@ -212,6 +311,22 @@ function tools(): array
                 'body' => ['type' => 'string', 'description' => 'markdown'],
                 'reply_to' => ['type' => 'string', 'description' => 'id of the (top level) comment to reply to'],
             ], 'required' => ['number', 'body']],
+        ],
+        [
+            'name' => 'mark_discussion_answer',
+            'description' => "Mark a comment of a discussion of $repo as its answer (only in categories with answers, "
+                . 'e.g. Q&A).',
+            'inputSchema' => ['type' => 'object', 'properties' => [
+                'comment_id' => ['type' => 'string', 'description' => 'id of the comment (get_discussion)'],
+            ], 'required' => ['comment_id']],
+        ],
+        [
+            'name' => 'close_discussion',
+            'description' => "Close a discussion of $repo.",
+            'inputSchema' => ['type' => 'object', 'properties' => [
+                'number' => $int('discussion number'),
+                'reason' => ['type' => 'string', 'enum' => CLOSE_REASONS, 'default' => 'RESOLVED'],
+            ], 'required' => ['number']],
         ],
         // releases
         [
@@ -285,7 +400,8 @@ function callTool(string $name, array $args)
     switch ($name) {
         // ------------------------------------------------------------------------------------------- issues
         case 'list_issues':
-            $issues = rest('GET', "$repo/issues", null, pick($args, ['state', 'labels', 'since', 'per_page', 'page'])
+            $issues = rest('GET', "$repo/issues", null,
+                pick($args, ['state', 'sort', 'labels', 'since', 'per_page', 'page'])
                 + ['state' => 'open', 'per_page' => 30]);
             return array_values(array_map('issueSummary',
                 array_filter($issues, fn($i) => !isset($i['pull_request']))));
@@ -323,6 +439,93 @@ function callTool(string $name, array $args)
             $number = num($args);
             return comment(rest('POST', "$repo/issues/$number/comments", ['body' => required($args['body'] ?? '', 'body')]));
 
+        // ------------------------------------------------------------------------------------ pull requests
+        case 'list_pull_requests':
+            $pulls = rest('GET', "$repo/pulls", null, pick($args, ['state', 'sort', 'per_page', 'page'])
+                + ['state' => 'open', 'sort' => 'created', 'direction' => 'desc', 'per_page' => 30]);
+            return array_map('pullSummary', $pulls);
+        case 'get_pull_request':
+            $number = num($args);
+            $page = $args['comments_page'] ?? 1;
+            $pull = rest('GET', "$repo/pulls/$number");
+            return pullSummary($pull) + [
+                'mergeable' => $pull['mergeable'] ?? null,
+            ] + pick($pull, ['mergeable_state', 'merge_commit_sha', 'maintainer_can_modify', 'commits', 'additions',
+                    'deletions', 'changed_files']) + [
+                'merged_by' => $pull['merged_by']['login'] ?? null,
+                'body' => $pull['body'] ?? '',
+                'checks' => checks((string)($pull['head']['sha'] ?? '')),
+                'reviews' => array_map(fn($r) => [
+                    'id' => $r['id'] ?? null,
+                    'author' => $r['user']['login'] ?? null,
+                    'author_association' => $r['author_association'] ?? null,
+                    'state' => $r['state'] ?? null,
+                    'commit_id' => $r['commit_id'] ?? null,
+                    'submitted_at' => $r['submitted_at'] ?? null,
+                    'body' => $r['body'] ?? '',
+                ], rest('GET', "$repo/pulls/$number/reviews", null, ['per_page' => 100])),
+                'review_comments' => array_map('reviewComment',
+                    rest('GET', "$repo/pulls/$number/comments", null, ['per_page' => 100, 'page' => $page])),
+                'comments_list' => array_map('comment',
+                    rest('GET', "$repo/issues/$number/comments", null, ['per_page' => 100, 'page' => $page])),
+            ];
+        case 'list_pull_request_files':
+            $number = num($args);
+            $withPatch = ($args['with_patch'] ?? true) !== false;
+            $files = rest('GET', "$repo/pulls/$number/files", null,
+                ['per_page' => $args['per_page'] ?? ($withPatch ? 5 : 100), 'page' => $args['page'] ?? 1]);
+            return array_map(function (array $f) use ($withPatch) {
+                $file = pick($f, ['filename', 'previous_filename', 'status', 'additions', 'deletions']);
+                if ($withPatch) {
+                    $patch = (string)($f['patch'] ?? '');
+                    $file['patch'] = mb_strcut($patch, 0, MAX_PATCH);
+                    $file['patch_truncated'] = strlen($patch) > MAX_PATCH;
+                }
+                return $file;
+            }, $files);
+        case 'create_pull_request_review':
+            $number = num($args);
+            $event = oneOf($args['event'] ?? null, REVIEW_EVENTS, 'event');
+            $review = ['event' => $event];
+            if (is_string($args['body'] ?? null) && trim($args['body']) !== '') {
+                $review['body'] = $args['body'];
+            } elseif ($event !== 'APPROVE') {
+                throw new ToolError('body: required for COMMENT and REQUEST_CHANGES');
+            }
+            if (($args['commit_id'] ?? '') !== '') {
+                $review['commit_id'] = sha($args['commit_id'], 'commit_id');
+            }
+            if (isset($args['comments'])) {
+                if (!is_array($args['comments'])) {
+                    throw new ToolError('comments: list of objects required');
+                }
+                $review['comments'] = array_map('reviewCommentInput', array_values($args['comments']));
+            }
+            $result = rest('POST', "$repo/pulls/$number/reviews", $review);
+            return pick($result, ['id', 'state', 'commit_id', 'submitted_at', 'html_url']);
+        case 'reply_to_review_comment':
+            $number = num($args);
+            $commentId = positive($args['comment_id'] ?? null, 'comment_id');
+            return reviewComment(rest('POST', "$repo/pulls/$number/comments/$commentId/replies",
+                ['body' => required($args['body'] ?? '', 'body')]));
+        case 'update_pull_request':
+            $number = num($args);
+            $body = pick($args, ['title', 'body', 'state']);
+            if (isset($body['state'])) {
+                oneOf($body['state'], ['open', 'closed'], 'state');
+            }
+            if (!$body) {
+                throw new ToolError('nothing to update');
+            }
+            return pullSummary(rest('PATCH', "$repo/pulls/$number", $body));
+        case 'merge_pull_request':
+            $number = num($args);
+            $merge = [
+                'sha' => sha($args['sha'] ?? null, 'sha'),
+                'merge_method' => oneOf($args['merge_method'] ?? 'merge', MERGE_METHODS, 'merge_method'),
+            ] + pick($args, ['commit_title', 'commit_message']);
+            return pick(rest('PUT', "$repo/pulls/$number/merge", $merge), ['merged', 'sha', 'message']);
+
         // -------------------------------------------------------------------------------------- discussions
         case 'list_discussion_categories':
             return categories()['categories'];
@@ -338,7 +541,7 @@ function callTool(string $name, array $args)
                         totalCount
                         pageInfo { hasNextPage endCursor }
                         nodes { number title url createdAt updatedAt closed isAnswered
-                            author { login } category { name } comments { totalCount }
+                            author { login } authorAssociation category { name } comments { totalCount }
                             labels(first: 10) { nodes { name } } }
                     }
                 }
@@ -351,12 +554,14 @@ function callTool(string $name, array $args)
                 repository(owner: $owner, name: $name) {
                     discussion(number: $number) {
                         id number title url body createdAt updatedAt closed isAnswered
-                        author { login } category { name } labels(first: 10) { nodes { name } }
+                        author { login } authorAssociation category { name isAnswerable }
+                        labels(first: 10) { nodes { name } }
                         comments(first: 50, after: $after) {
                             totalCount
                             pageInfo { hasNextPage endCursor }
-                            nodes { id url body createdAt isAnswer author { login }
-                                replies(first: 50) { totalCount nodes { id url body createdAt author { login } } } }
+                            nodes { id url body createdAt isAnswer author { login } authorAssociation
+                                replies(first: 50) { totalCount
+                                    nodes { id url body createdAt author { login } authorAssociation } } }
                         }
                     }
                 }
@@ -411,14 +616,7 @@ function callTool(string $name, array $args)
             }
             return $result;
         case 'add_discussion_comment':
-            $data = graphqlRepo('query($owner: String!, $name: String!, $number: Int!) {
-                repository(owner: $owner, name: $name) { discussion(number: $number) { id } }
-            }', ['number' => num($args)]);
-            $id = $data['repository']['discussion']['id'] ?? null;
-            if (!$id) {
-                throw new ToolError('discussion not found');
-            }
-            $input = ['discussionId' => $id, 'body' => required($args['body'] ?? '', 'body')];
+            $input = ['discussionId' => discussionId(num($args)), 'body' => required($args['body'] ?? '', 'body')];
             if (($args['reply_to'] ?? '') !== '') {
                 $input['replyToId'] = (string)$args['reply_to'];
             }
@@ -426,6 +624,17 @@ function callTool(string $name, array $args)
                 addDiscussionComment(input: $input) { comment { id url createdAt } }
             }', ['input' => $input]);
             return $data['addDiscussionComment']['comment'];
+        case 'mark_discussion_answer':
+            $data = graphql('mutation($input: MarkDiscussionCommentAsAnswerInput!) {
+                markDiscussionCommentAsAnswer(input: $input) { discussion { number title url isAnswered } }
+            }', ['input' => ['id' => required($args['comment_id'] ?? '', 'comment_id')]]);
+            return $data['markDiscussionCommentAsAnswer']['discussion'];
+        case 'close_discussion':
+            $reason = oneOf($args['reason'] ?? 'RESOLVED', CLOSE_REASONS, 'reason');
+            $data = graphql('mutation($input: CloseDiscussionInput!) {
+                closeDiscussion(input: $input) { discussion { number title url closed closedAt } }
+            }', ['input' => ['discussionId' => discussionId(num($args)), 'reason' => $reason]]);
+            return $data['closeDiscussion']['discussion'];
 
         // ----------------------------------------------------------------------------------------- releases
         case 'get_release':
@@ -485,11 +694,31 @@ function pick(array $data, array $keys): array
 
 function num(array $args): int
 {
-    $number = $args['number'] ?? null;
-    if (!is_int($number) && !(is_string($number) && ctype_digit($number))) {
-        throw new ToolError('number: positive integer required');
+    return positive($args['number'] ?? null, 'number');
+}
+
+function positive($value, string $field): int
+{
+    if (!is_int($value) && !(is_string($value) && ctype_digit($value)) || (int)$value < 1) {
+        throw new ToolError("$field: positive integer required");
     }
-    return (int)$number;
+    return (int)$value;
+}
+
+function oneOf($value, array $allowed, string $field): string
+{
+    if (!in_array($value, $allowed, true)) {
+        throw new ToolError("$field: one of " . implode(', ', $allowed) . ' required');
+    }
+    return $value;
+}
+
+function sha($value, string $field): string
+{
+    if (!is_string($value) || !preg_match('/^[0-9a-f]{40}$/', $value)) {
+        throw new ToolError("$field: full commit sha (40 hex chars) required");
+    }
+    return $value;
 }
 
 function required($value, string $field): string
@@ -523,6 +752,7 @@ function issueSummary(array $issue): array
         'state_reason' => $issue['state_reason'] ?? null,
         'is_pull_request' => isset($issue['pull_request']),
         'author' => $issue['user']['login'] ?? null,
+        'author_association' => $issue['author_association'] ?? null,
         'labels' => array_map(fn($l) => is_array($l) ? ($l['name'] ?? null) : $l, $issue['labels'] ?? []),
         'assignees' => logins($issue['assignees'] ?? []),
         'comments' => $issue['comments'] ?? 0,
@@ -538,11 +768,99 @@ function comment(array $comment): array
     return [
         'id' => $comment['id'] ?? null,
         'author' => $comment['user']['login'] ?? null,
+        'author_association' => $comment['author_association'] ?? null,
         'created_at' => $comment['created_at'] ?? null,
         'updated_at' => $comment['updated_at'] ?? null,
         'url' => $comment['html_url'] ?? null,
         'body' => $comment['body'] ?? '',
     ];
+}
+
+function pullSummary(array $pull): array
+{
+    return [
+        'number' => $pull['number'] ?? null,
+        'title' => $pull['title'] ?? null,
+        'state' => $pull['state'] ?? null,
+        'draft' => $pull['draft'] ?? false,
+        'merged' => ($pull['merged_at'] ?? null) !== null,
+        'author' => $pull['user']['login'] ?? null,
+        'author_association' => $pull['author_association'] ?? null,
+        'base' => $pull['base']['ref'] ?? null,
+        'head' => [
+            'repo' => $pull['head']['repo']['full_name'] ?? null,
+            'ref' => $pull['head']['ref'] ?? null,
+            'sha' => $pull['head']['sha'] ?? null,
+        ],
+        'labels' => array_map(fn($l) => $l['name'] ?? null, $pull['labels'] ?? []),
+        'assignees' => logins($pull['assignees'] ?? []),
+        'requested_reviewers' => logins($pull['requested_reviewers'] ?? []),
+        'created_at' => $pull['created_at'] ?? null,
+        'updated_at' => $pull['updated_at'] ?? null,
+        'closed_at' => $pull['closed_at'] ?? null,
+        'merged_at' => $pull['merged_at'] ?? null,
+        'url' => $pull['html_url'] ?? null,
+    ];
+}
+
+function reviewComment(array $comment): array
+{
+    return comment($comment) + [
+        'in_reply_to_id' => $comment['in_reply_to_id'] ?? null,
+        'path' => $comment['path'] ?? null,
+        'line' => $comment['line'] ?? null,
+        'original_line' => $comment['original_line'] ?? null,
+        'side' => $comment['side'] ?? null,
+        'commit_id' => $comment['commit_id'] ?? null,
+    ];
+}
+
+function reviewCommentInput($c): array
+{
+    if (!is_array($c)) {
+        throw new ToolError('comments: list of objects required');
+    }
+    $side = oneOf($c['side'] ?? 'RIGHT', ['RIGHT', 'LEFT'], 'comments.side');
+    $comment = [
+        'path' => required($c['path'] ?? '', 'comments.path'),
+        'line' => positive($c['line'] ?? null, 'comments.line'),
+        'side' => $side,
+        'body' => required($c['body'] ?? '', 'comments.body'),
+    ];
+    if (isset($c['start_line'])) {
+        $comment['start_line'] = positive($c['start_line'], 'comments.start_line');
+        $comment['start_side'] = $side;
+    }
+    return $comment;
+}
+
+/**
+ * the GitHub Actions runs of a commit - an error (e.g. a missing permission) doesn't fail get_pull_request
+ */
+function checks(string $sha): array
+{
+    if ($sha === '') {
+        return [];
+    }
+    try {
+        $runs = rest('GET', repoPath() . '/actions/runs', null, ['head_sha' => $sha, 'per_page' => 30]);
+    } catch (ToolError $e) {
+        return ['error' => $e->getMessage() . ' - the token needs Actions: Read for the checks'];
+    }
+    return array_map(fn($r) => pick($r, ['name', 'event', 'status', 'conclusion', 'created_at', 'html_url']),
+        $runs['workflow_runs'] ?? []);
+}
+
+function discussionId(int $number): string
+{
+    $data = graphqlRepo('query($owner: String!, $name: String!, $number: Int!) {
+        repository(owner: $owner, name: $name) { discussion(number: $number) { id } }
+    }', ['number' => $number]);
+    $id = $data['repository']['discussion']['id'] ?? null;
+    if (!$id) {
+        throw new ToolError('discussion not found');
+    }
+    return $id;
 }
 
 function advisoryBody(array $args): array
@@ -846,9 +1164,10 @@ try {
                 'protocolVersion' => $version,
                 'capabilities' => ['tools' => new stdClass()],
                 'serverInfo' => ['name' => 'tine-dev-githubctl', 'version' => VERSION],
-                'instructions' => "GitHub issues, discussions, release descriptions and repository security advisories"
-                    . " of $owner/$name (only this repository). Issues, comments, discussions and releases are"
-                    . ' public. Pinning discussions is not possible via the API (a maintainer does it in the web UI).'
+                'instructions' => "GitHub issues, pull requests, discussions, release descriptions and repository"
+                    . " security advisories of $owner/$name (only this repository). Issues, pull requests, reviews,"
+                    . ' comments, discussions and releases are public. Pinning discussions is not possible via the API'
+                    . ' (a maintainer does it in the web UI).'
                     . ' Security advisories are created and updated as drafts only, a maintainer publishes them in'
                     . ' the web UI.',
             ]));

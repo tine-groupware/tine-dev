@@ -907,7 +907,7 @@ DEVCTL_DEVELOPER=cw           # your short name: pushes only pu/cw/...
 # DEVCTL_GIT_REMOTE=origin                             (default)
 # DEVCTL_GIT_URL_PREFIX=https://gitlab.metaways.net/   (default, the push url of the remote must start with it)
 
-# githubctl: GitHub issues, discussions, security advisories (optional)
+# githubctl: GitHub issues, pull requests, discussions, security advisories (optional)
 GITHUB_TOKEN=...
 # GITHUBCTL_REPO=tine-groupware/tine                  (default)
 
@@ -952,8 +952,8 @@ its push url starts with `DEVCTL_GIT_URL_PREFIX` and contains no credentials (th
 remote for that, ssh remotes are not supported. Merge requests are opened via gitlab-mcp. Note: anything pushed to
 `pu/...` can run in merge request pipelines, keep protected CI variables protected.
 
-**GitHub:** `githubctl` (`dockerfiles/githubctl`, module `githubctl`) is an MCP server for GitHub issues, discussions,
-release descriptions and repository security advisories of **one** repository (`GITHUBCTL_REPO`, default
+**GitHub:** `githubctl` (`dockerfiles/githubctl`, module `githubctl`) is an MCP server for GitHub issues, pull requests,
+discussions, release descriptions and repository security advisories of **one** repository (`GITHUBCTL_REPO`, default
 `tine-groupware/tine` - the tools take no repository). Clients reach it as MCP server `github` at `http://githubctl:3004/mcp`
 (`Authorization: Bearer ${MCP_AUTH_TOKEN}`, only in `devctl-net`). `GITHUB_TOKEN` stays in githubctl, the client
 never sees it.
@@ -963,11 +963,13 @@ never sees it.
 1. Create `GITHUB_TOKEN` as **fine-grained personal access token** (GitHub → Settings → Developer settings →
    Fine-grained tokens): resource owner `tine-groupware`, *Only select repositories*: `tine-groupware/tine`, with an
    expiry date (the organization may have to approve it). Repository permissions: Metadata: Read (set
-   automatically), Issues: Read and write, Discussions: Read and write, Repository security advisories: Read and
-   write - nothing else. Creating / editing advisories also needs the admin or security manager role on the
-   repository. Only for release day (skill `release`, changes the release description): Contents: Read and write -
-   GitHub has no narrower permission for releases (it would allow pushes to the repository, but githubctl only
-   offers reading and changing release descriptions).
+   automatically), Issues: Read and write, Pull requests: Read and write, Discussions: Read and write, Repository
+   security advisories: Read and write, Actions: Read (CI status of pull requests) - nothing else. Creating /
+   editing advisories also needs the admin or security manager role on the repository. Only for release day (skill
+   `release`, changes the release description) and merging pull requests (skill `community`): Contents: Read and
+   write - GitHub has no narrower permission for these (it would allow pushes to the repository, but githubctl only
+   offers changing release descriptions and merging a reviewed pull request). Merging a pull request that changes
+   `.github/workflows` would also need Workflows: Read and write - better merge such a pull request in the web UI.
 2. `.env`: `GITHUB_TOKEN=...` (optional `GITHUBCTL_REPO=owner/repo`, e.g. a test repo to try the write tools).
 3. your profile in `pullup.yml`: add `"githubctl"` to `composeFiles` (next to `"aicoding"` and a client module).
 4. `docker compose up -d githubctl claude-code` - githubctl and the clients are not recreated by
@@ -980,8 +982,12 @@ never sees it.
 |------|------|
 | `list_issues`, `search_issues`, `get_issue` | issues (incl. comments; search with GitHub search syntax) |
 | `create_issue`, `update_issue`, `add_issue_comment` | create / change issues (title, body, state, labels, assignees), comment |
+| `list_pull_requests`, `get_pull_request`, `list_pull_request_files` | pull requests (incl. CI runs, reviews, comments, patches) |
+| `create_pull_request_review`, `reply_to_review_comment` | review (comment / request changes / approve, comments at lines), reply in a review thread |
+| `update_pull_request`, `merge_pull_request` | change title / body, close / reopen; merge (only the reviewed head sha) |
 | `list_discussion_categories`, `list_discussions`, `get_discussion` | discussions (incl. labels, comments and replies) |
 | `create_discussion`, `add_discussion_comment` | create a discussion (optionally with labels), comment / reply |
+| `mark_discussion_answer`, `close_discussion` | mark a comment as answer (Q&A), close (resolved / outdated / duplicate) |
 | `list_pinned_discussions` | the pinned discussions (pinning / unpinning itself has no GitHub API - web UI) |
 | `get_release`, `update_release` | a release by tag; change its description only (`keep_from`: keep e.g. the generated `# Changelog` part) |
 | `list_security_advisories`, `get_security_advisory` | repository security advisories (incl. triage and drafts) |
@@ -996,8 +1002,14 @@ list the open security advisories in triage
 create a discussion in "Announcements" about ...
 ~~~
 
-- Issues, comments and discussions are **public**: the client shows the text and waits for your OK before it
-  writes anything.
+*Community:* `check the community` (or `what's new on GitHub since Monday`) - the skill `community` lists the issues
+(new, re-opened, new comments), pull requests and discussions that wait for a maintainer, with a proposal for each.
+Then it works through the ones you choose: analyses issues, reproduces and fixes bugs (own branch, gitlab MR),
+reviews pull requests, merges them when you say so and backports bug fixes into the oldest affected supported major
+branch (cherry-pick, gitlab MR - GitHub has only `main`), drafts answers and closes resolved discussions.
+
+- Issues, pull requests, reviews, comments and discussions are **public**: the client shows the text and waits for
+  your OK before it writes anything; it merges, approves and closes only when you say so.
 - Security advisories are private **drafts**. Publishing an advisory and requesting a CVE is not possible with
   githubctl - a maintainer does that in the GitHub web UI.
 
