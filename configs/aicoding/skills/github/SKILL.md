@@ -41,7 +41,7 @@ the tools take no owner / repo. The client has no GitHub token and no `gh` CLI; 
   `close_discussion` (`RESOLVED`, `OUTDATED`, `DUPLICATE`), `list_pinned_discussions`. Pinning / unpinning has no
   GitHub API - the user does it in the web UI.
 * `author_association` / `authorAssociation` of issues, pull requests, reviews, comments and discussions: `OWNER`,
-  `MEMBER`, `COLLABORATOR` = maintainers (a private org membership can show as `CONTRIBUTOR`).
+  `MEMBER`, `COLLABORATOR` - only a hint who is a maintainer (skill `community`: the team list in memory decides).
 * releases: `get_release` (by tag; a long body comes in slices: `body_offset` = `next_body_offset`),
   `update_release` (the description only; with `keep_from` the existing body from that line on is kept, e.g.
   `"# Changelog"`, so the generated changelog is never sent back and forth). Release day: skill `release`.

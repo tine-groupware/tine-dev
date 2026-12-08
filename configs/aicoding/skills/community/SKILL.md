@@ -39,9 +39,10 @@ gitlab MRs: skills `coding` and `mergerequests`.
   ways (each time it runs, i.e. after pushes to the major branches). The major branches (`2025.11`, `2026.11`, ...)
   exist only in gitlab; fixes go into the oldest affected supported one (skill `contributing`, "Target branch") and
   the CI merges them forward into `main`, and so onto GitHub.
-* **Maintainer posts:** `author_association` / `authorAssociation` `OWNER`, `MEMBER` or `COLLABORATOR`, plus the
-  user's login and the team logins the user names (keep them in memory) - with a private org membership GitHub can
-  show a team member as `CONTRIBUTOR`. All others are community.
+* **Maintainer posts:** posts of the team - the user's login and the team logins the user names (ask once, keep
+  them in memory). `author_association` / `authorAssociation` (`OWNER`, `MEMBER`, `COLLABORATOR`) is only a hint:
+  community users with moderation rights show as `MEMBER`, and with a private org membership a team member can show
+  as `CONTRIBUTOR`. The list in memory decides; all others are community.
 * **Bots don't count** when looking for the newest post / who had the last word: logins ending in `[bot]`
   (`github-actions[bot]` = the stale workflow, `dependabot[bot]`) and `CLAassistant`. The stale workflow
   (`.github/workflows/stale-issues.yaml`) labels issues without activity for 90 days `Stale` and closes them 30
