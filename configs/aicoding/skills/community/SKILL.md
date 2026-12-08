@@ -68,6 +68,13 @@ Period: what the user says, else the last 14 days ("all open" = the backlog). Re
    * `status` queued / in_progress → say so (and the result of the commit before)
    * no run for that commit → the newest run of `branch: main` and its commit
    * **red** → find out why, at the top of the overview, before the rest (see "Red CI on main")
+   * **PHP versions:** the matrix `php-versions` of `.github/workflows/php-unit-test.yml` on `github/main` must be
+     the two newest PHP versions tine supports - `require.php` of `tine20/composer.json` on `github/main` (e.g.
+     `8.2 - 8.4 | ~8.5.4` → `8.4`, `8.5`). Outdated, or warnings about deprecated actions in a job log
+     (`get_ci_job_log` `contains: "##[warning]"`) → propose the update: own branch on the next major branch
+     (`TINE_VERSION_BE`, not the LTS branch - skill `contributing`, "Target branch"; it is merged forward into
+     `main` and so onto GitHub), commit e.g. `conf(ci/github): update php versions to 8.4 / 8.5`, gitlab MR. The
+     new versions run for the first time on GitHub after the merge - check the CI of `main` then.
 1. **Pull requests:** `list_pull_requests` `sort: updated` (until `updated_at` is before the period). Needs
    attention: no maintainer review yet, new commits / comments after the last maintainer review or comment, or
    ready to merge (approved, checks green). Dependabot PRs in a separate line.
