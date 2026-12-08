@@ -32,6 +32,8 @@ the tools take no owner / repo. The client has no GitHub token and no `gh` CLI; 
   `create_pull_request_review` (`COMMENT` / `REQUEST_CHANGES` / `APPROVE`, comments at lines),
   `reply_to_review_comment`, `update_pull_request` (title, body, close / reopen), `merge_pull_request` (`sha` =
   the reviewed head - GitHub refuses if it changed). Triage, review, merge and backports: skill `community`.
+* CI (GitHub Actions): `list_ci_runs` (of a commit `head_sha`, or of a branch, default `main`), `get_ci_run` (jobs
+  and their failed steps), `get_ci_job_log` (end of a job log, `contains` filters lines). Re-running: web UI.
 * discussions: `list_discussion_categories`, `list_discussions`, `get_discussion` (with labels, comments and
   replies), `create_discussion` (optional `labels`: existing labels of the repo), `add_discussion_comment`
   (`reply_to` = id of a top level comment), `mark_discussion_answer` (categories with answers, e.g. Q&A),

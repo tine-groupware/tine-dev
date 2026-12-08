@@ -1,11 +1,12 @@
 ---
 name: community
 description: >-
-  Look after the GitHub community of tine in the tine-dev AI coding setup (MCP server github / githubctl): new and
-  re-opened issues (analyse, reproduce, fix), pull requests (review, merge, backport to the supported major branches
-  in gitlab) and discussions (new posts to answer, resolve or close). Use when the user wants to check / work GitHub
-  ("check the community", "what's new on GitHub", "work the GitHub issues / PRs / discussions") or names a GitHub
-  issue, pull request or discussion to handle.
+  Look after the GitHub community of tine in the tine-dev AI coding setup (MCP server github / githubctl): the
+  GitHub CI of main (green?), new and re-opened issues (analyse, label by app / area, reproduce, fix), pull requests
+  (review, merge, backport to the supported major branches in gitlab) and discussions (new posts to answer, resolve
+  or close). Use when the user wants to check / work GitHub ("check the community", "what's new on GitHub", "work
+  the GitHub issues / PRs / discussions", "is the GitHub CI green") or names a GitHub issue, pull request or
+  discussion to handle.
 license: AGPL-3.0
 metadata:
   author: tine-dev with Claude Code
@@ -46,11 +47,20 @@ gitlab MRs: skills `coding` and `mergerequests`.
   +refs/pull/<n>/head:refs/remotes/github/pr/<n> +refs/heads/main:refs/remotes/github/main`, then
   `git diff github/main...github/pr/<n>`, `git log --format='%h %an <%ae> %s' github/main..github/pr/<n>`.
   github.com not reachable: `list_pull_request_files` (patches, long ones cut).
+* **GitHub CI:** the workflow "tine20 php unit test CI" (`.github/workflows/php-unit-test.yml`) runs PHPUnit with
+  `tests/tine20/GithubTests.php` (a curated subset) on PHP 8.3 and 8.4, on every push to `main` and every pull
+  request. Tools: `list_ci_runs` (`head_sha` or `branch`), `get_ci_run` (jobs, failed steps), `get_ci_job_log`
+  (end of the log, or `contains: "fail"`). Re-running a run: the user in the web UI.
 
 ## Overview ("check the community")
 
 Period: what the user says, else the last 14 days ("all open" = the backlog). Read only, then one message.
 
+0. **CI of `main`:** fetch `github/main` (Background), `list_ci_runs` `head_sha` = `git rev-parse github/main`.
+   * all runs `conclusion: success` → green, one line in the overview
+   * `status` queued / in_progress → say so (and the result of the commit before)
+   * no run for that commit → the newest run of `branch: main` and its commit
+   * **red** → find out why, at the top of the overview, before the rest (see "Red CI on main")
 1. **Pull requests:** `list_pull_requests` `sort: updated` (until `updated_at` is before the period). Needs
    attention: no maintainer review yet, new commits / comments after the last maintainer review or comment, or
    ready to merge (approved, checks green). Dependabot PRs in a separate line.
@@ -67,6 +77,20 @@ Show one table per kind: link | title | author | why (new, re-opened, new commen
 (one line, e.g. "answer: config option X", "duplicate of #12", "bug, reproduce on 2025.11", "review", "merge") |
 for issues the labels to add (see "Labels", new labels marked). Ask which to work on (default: all, in this order).
 Then work them as below and collect the drafts.
+
+## Red CI on main
+
+1. `get_ci_run`: failed jobs and steps; `get_ci_job_log` of a failed job (`contains: "fail"`, then `tail` around
+   it): the failing tests / the error. Both PHP versions or one? Setup step (composer, install) or tests?
+2. Since when: the newest green run (`list_ci_runs` `branch: main`, `event: push`), the commits since then
+   (`git log --oneline <green sha>..github/main` - mostly merges from gitlab), the change that broke it
+   (`git log -S`, the changed test / code).
+3. Reproduce the failing test locally (`tine_console` `test`, skill `coding`) - or explain why it fails only on
+   GitHub (runner, PHP version, a dependency, the workflow).
+4. Propose the fix: in gitlab like a bug (skill `coding`; target = the oldest supported branch with the cause, also
+   for `.github/workflows` and `GithubTests.php` - nothing is pushed to GitHub directly), flaky → re-run by the user
+   in the web UI and a fix for the race. Say it in the report - a red `main` also turns the checks of pull requests
+   red.
 
 ## Issues
 
@@ -123,7 +147,8 @@ Labels are proposed in the overview and set with the user's OK, like the other d
    * Code style (skill `phpcs`), file headers (skill `phpdocheader`), tests where possible, no secrets / hostnames.
    * Commit messages in the format of skill `contributing` (`fix(App): ...`); otherwise propose squash with a proper
      title.
-   * `checks`: failed → which test, is it the PR or a known flaky one; `conclusion: action_required` → runs of a
+   * `checks` (the CI of the PR's head commit): failed → which test (`get_ci_run`, `get_ci_job_log`), caused by the
+     PR or failing on `main` as well (CI of `main`, Overview step 0); `conclusion: action_required` → runs of a
      first-time contributor wait for the approval of a maintainer (tell the user - web UI); `checks.error` → the
      token lacks Actions: Read.
    * Run it locally only when needed and only after reading the whole diff (it runs in the stack): own branch
@@ -133,8 +158,8 @@ Labels are proposed in the overview and set with the user's OK, like the other d
    `body`, one entry in `comments` per finding at its line (`path`, `line` in the new file, `side: RIGHT`; a removed
    line: `side: LEFT` with the old line number). `REQUEST_CHANGES` for blocking findings, `COMMENT` otherwise,
    `APPROVE` only when the user wants to merge. Replies in review threads: `reply_to_review_comment`.
-4. **Merge** - only on the user's word, never on your own, and only if: checks green (or the user accepts the
-   failure), `mergeable_state: clean` (`dirty` = conflicts → ask the contributor to rebase; `blocked` = a required
+4. **Merge** - only on the user's word, never on your own, and only if: the checks of the head commit green
+   (check them again right before merging; red only for a reason the user accepts, e.g. the same failure on `main`), `mergeable_state: clean` (`dirty` = conflicts → ask the contributor to rebase; `blocked` = a required
    review / check is missing), no open change requests, head = the reviewed sha. `merge_pull_request` with
    `sha` = the reviewed head sha, `merge_method: merge` (commits as they are, like in gitlab) or `squash` with a
    proper `commit_title` if the commits are messy - propose, the user decides. Then a short thank-you comment if

@@ -290,6 +290,36 @@ function tools(): array
                 'commit_message' => ['type' => 'string', 'description' => 'message of the merge / squash commit'],
             ], 'required' => ['number', 'sha']],
         ],
+        // ci (GitHub Actions)
+        [
+            'name' => 'list_ci_runs',
+            'description' => "List the GitHub Actions runs (CI) of $repo, newest first: of a commit (head_sha) or "
+                . 'of a branch (default main).',
+            'inputSchema' => ['type' => 'object', 'properties' => [
+                'head_sha' => ['type' => 'string', 'description' => 'full commit sha'],
+                'branch' => ['type' => 'string', 'description' => 'branch, default main (without head_sha)'],
+                'event' => ['type' => 'string', 'description' => 'e.g. push, pull_request'],
+                'per_page' => $int('default 10', 1, 100),
+            ]],
+        ],
+        [
+            'name' => 'get_ci_run',
+            'description' => "Get a GitHub Actions run of $repo with its jobs and their failed steps.",
+            'inputSchema' => ['type' => 'object', 'properties' => [
+                'run_id' => $int('id of the run (list_ci_runs)'),
+            ], 'required' => ['run_id']],
+        ],
+        [
+            'name' => 'get_ci_job_log',
+            'description' => "Get the end of the log of a GitHub Actions job of $repo (timestamps removed), or only "
+                . 'its lines containing a text.',
+            'inputSchema' => ['type' => 'object', 'properties' => [
+                'job_id' => $int('id of the job (get_ci_run)'),
+                'tail' => $int('number of lines from the end, default 150', 1, 2000),
+                'contains' => ['type' => 'string', 'description' => 'only lines containing this text (case '
+                    . 'insensitive), e.g. "fail"'],
+            ], 'required' => ['job_id']],
+        ],
         // discussions
         [
             'name' => 'list_discussion_categories',
@@ -580,6 +610,30 @@ function callTool(string $name, array $args)
                 'merge_method' => oneOf($args['merge_method'] ?? 'merge', MERGE_METHODS, 'merge_method'),
             ] + pick($args, ['commit_title', 'commit_message']);
             return pick(rest('PUT', "$repo/pulls/$number/merge", $merge), ['merged', 'sha', 'message']);
+
+        // --------------------------------------------------------------------------------------------- ci
+        case 'list_ci_runs':
+            $query = ['per_page' => $args['per_page'] ?? 10] + pick($args, ['event']);
+            if (($args['head_sha'] ?? '') !== '') {
+                $query['head_sha'] = sha($args['head_sha'], 'head_sha');
+            } else {
+                $query['branch'] = ($args['branch'] ?? '') !== '' ? (string)$args['branch'] : 'main';
+            }
+            return array_map('ciRun', rest('GET', "$repo/actions/runs", null, $query)['workflow_runs'] ?? []);
+        case 'get_ci_run':
+            $runId = positive($args['run_id'] ?? null, 'run_id');
+            $jobs = rest('GET', "$repo/actions/runs/$runId/jobs", null, ['per_page' => 100]);
+            return ciRun(rest('GET', "$repo/actions/runs/$runId")) + [
+                'jobs' => array_map(fn($j) => pick($j, ['id', 'name', 'status', 'conclusion', 'started_at',
+                        'completed_at', 'html_url']) + [
+                    'failed_steps' => array_column(array_filter($j['steps'] ?? [],
+                        fn($s) => in_array($s['conclusion'] ?? null, ['failure', 'timed_out', 'cancelled'], true)),
+                        'name'),
+                ], $jobs['jobs'] ?? []),
+            ];
+        case 'get_ci_job_log':
+            return jobLog(positive($args['job_id'] ?? null, 'job_id'),
+                min(2000, positive($args['tail'] ?? 150, 'tail')), (string)($args['contains'] ?? ''));
 
         // -------------------------------------------------------------------------------------- discussions
         case 'list_discussion_categories':
@@ -902,8 +956,53 @@ function checks(string $sha): array
     } catch (ToolError $e) {
         return ['error' => $e->getMessage() . ' - the token needs Actions: Read for the checks'];
     }
-    return array_map(fn($r) => pick($r, ['name', 'event', 'status', 'conclusion', 'created_at', 'html_url']),
-        $runs['workflow_runs'] ?? []);
+    return array_map('ciRun', $runs['workflow_runs'] ?? []);
+}
+
+function ciRun(array $run): array
+{
+    return pick($run, ['id', 'name', 'event', 'status', 'conclusion', 'head_branch', 'head_sha', 'run_attempt',
+            'created_at', 'updated_at', 'html_url']) + [
+        'commit' => strtok((string)($run['head_commit']['message'] ?? ''), "\n") ?: null,
+    ];
+}
+
+/**
+ * the end of a job log (or its lines containing $contains): the API redirects to a signed download url, which is
+ * fetched without the token
+ */
+function jobLog(int $jobId, int $tail, string $contains): array
+{
+    $location = '';
+    request('GET', API . repoPath() . "/actions/jobs/$jobId/logs", null, $location);
+    if ($location === '') {
+        throw new ToolError('GitHub: no log download url (log expired or job not finished?)');
+    }
+    $ch = curl_init($location);
+    curl_setopt_array($ch, [
+        CURLOPT_HTTPHEADER => ['User-Agent: tine-dev-githubctl'],
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_TIMEOUT => 120,
+        CURLOPT_PROTOCOLS => CURLPROTO_HTTPS,
+    ]);
+    $log = curl_exec($ch);
+    $status = (int)curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
+    $error = curl_error($ch);
+    curl_close($ch);
+    if ($log === false || $status >= 400) {
+        throw new ToolError("downloading the log failed: HTTP $status $error");
+    }
+    // timestamps, ANSI colors
+    $lines = preg_replace(['/^\x{FEFF}?\d{4}-\d\d-\d\dT[\d:.]+Z ?/mu', '/\e\[[\d;]*m/'], '', explode("\n", (string)$log));
+    $total = count($lines);
+    if ($contains !== '') {
+        $lines = array_values(array_filter($lines, fn($l) => stripos($l, $contains) !== false));
+    }
+    $text = implode("\n", array_slice($lines, -$tail));
+    if (strlen($text) > MAX_BODY) {
+        $text = '...' . substr($text, -MAX_BODY);
+    }
+    return ['job_id' => $jobId, 'lines' => $total, 'matching_lines' => count($lines), 'log' => $text];
 }
 
 function label(array $label): array
@@ -1100,9 +1199,11 @@ function category(string $nameOrSlug): array
 // --------------------------------------------------------------------------------------------------- github api
 
 /**
+ * Redirects are not followed: $location gets the url of a redirect (e.g. a log download), else ''.
+ *
  * @return array decoded response
  */
-function request(string $method, string $url, ?array $body): array
+function request(string $method, string $url, ?array $body, ?string &$location = null): array
 {
     $token = (string)getenv('GITHUB_TOKEN');
     if ($token === '') {
@@ -1128,6 +1229,7 @@ function request(string $method, string $url, ?array $body): array
     ]);
     $response = curl_exec($ch);
     $status = (int)curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
+    $location = $status >= 300 && $status < 400 ? (string)curl_getinfo($ch, CURLINFO_REDIRECT_URL) : '';
     $error = curl_error($ch);
     curl_close($ch);
     if ($response === false) {

@@ -986,6 +986,7 @@ never sees it.
 | `list_pull_requests`, `get_pull_request`, `list_pull_request_files` | pull requests (incl. CI runs, reviews, comments, patches) |
 | `create_pull_request_review`, `reply_to_review_comment` | review (comment / request changes / approve, comments at lines), reply in a review thread |
 | `update_pull_request`, `merge_pull_request` | change title / body, close / reopen; merge (only the reviewed head sha) |
+| `list_ci_runs`, `get_ci_run`, `get_ci_job_log` | GitHub Actions runs of a commit / branch, their jobs and failed steps, the end of a job log |
 | `list_discussion_categories`, `list_discussions`, `get_discussion` | discussions (incl. labels, comments and replies) |
 | `create_discussion`, `add_discussion_comment` | create a discussion (optionally with labels), comment / reply |
 | `mark_discussion_answer`, `close_discussion` | mark a comment as answer (Q&A), close (resolved / outdated / duplicate) |
@@ -1003,8 +1004,9 @@ list the open security advisories in triage
 create a discussion in "Announcements" about ...
 ~~~
 
-*Community:* `check the community` (or `what's new on GitHub since Monday`) - the skill `community` lists the issues
-(new, re-opened, new comments), pull requests and discussions that wait for a maintainer, with a proposal for each.
+*Community:* `check the community` (or `what's new on GitHub since Monday`) - the skill `community` checks whether the
+GitHub CI of `main` is green (and why not), lists the issues (new, re-opened, new comments), pull requests and
+discussions that wait for a maintainer, with a proposal for each.
 Then it works through the ones you choose: analyses and labels issues (app / area, new labels with your OK),
 reproduces and fixes bugs (own branch, gitlab MR), reviews pull requests, merges them when you say so and
 backports bug fixes into the oldest affected supported major branch (cherry-pick, gitlab MR - GitHub has only
