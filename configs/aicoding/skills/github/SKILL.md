@@ -28,7 +28,8 @@ the tools take no owner / repo. The client has no GitHub token and no `gh` CLI; 
   changed); a new label only with `create_label` after the user's OK. Labelling issues by app / area: skill
   `community`.
 * pull requests: `list_pull_requests`, `get_pull_request` (head / base, mergeability, `checks` = GitHub Actions runs
-  of the head commit, reviews, review comments, comments), `list_pull_request_files` (patches, cut when long),
+  and `statuses` = commit statuses, e.g. the CLA `license/cla`, of the head commit, reviews, review comments,
+  comments), `list_pull_request_files` (patches, cut when long),
   `create_pull_request_review` (`COMMENT` / `REQUEST_CHANGES` / `APPROVE`, comments at lines),
   `reply_to_review_comment`, `update_pull_request` (title, body, close / reopen), `merge_pull_request` (`sha` =
   the reviewed head - GitHub refuses if it changed). Triage, review, merge and backports: skill `community`.
@@ -68,8 +69,8 @@ the tools take no owner / repo. The client has no GitHub token and no `gh` CLI; 
 * "GITHUB_TOKEN is not set" or HTTP 401: the user has to create / renew the token (README of tine-dev, "AI coding
   clients" → GitHub) and run `docker compose up -d githubctl` on the host. Never ask for the token in the chat.
 * HTTP 403 / 404: the token lacks a permission (Issues, Pull requests, Discussions, Repository security advisories:
-  Read and write; releases and merging: Contents: Read and write; `checks`: Actions: Read) or, for advisories, the
-  user lacks the admin / security manager role. Tell the user, don't retry.
+  Read and write; releases and merging: Contents: Read and write; `checks`: Actions: Read; `statuses`: Commit
+  statuses: Read) or, for advisories, the user lacks the admin / security manager role. Tell the user, don't retry.
 * Merge refused: HTTP 405 (not mergeable: conflicts, required review / check missing), HTTP 409 (the head changed
   since the review - review the new commits), a PR that changes `.github/workflows` needs the token permission
   Workflows: Read and write (the user merges it in the web UI otherwise).

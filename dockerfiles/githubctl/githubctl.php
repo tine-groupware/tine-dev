@@ -111,7 +111,8 @@ function tools(): array
         // issues
         [
             'name' => 'list_issues',
-            'description' => "List issues of $repo (newest first; pull requests are skipped).",
+            'description' => "List issues of $repo (newest first; pull requests are skipped, so a page can have "
+                . 'fewer than per_page issues - go on until a page is empty).',
             'inputSchema' => ['type' => 'object', 'properties' => [
                 'state' => ['type' => 'string', 'enum' => ['open', 'closed', 'all'], 'default' => 'open'],
                 'sort' => ['type' => 'string', 'enum' => ['created', 'updated', 'comments'], 'default' => 'created'],
@@ -212,8 +213,8 @@ function tools(): array
         [
             'name' => 'get_pull_request',
             'description' => "Get a pull request of $repo: description, head / base, mergeability, the GitHub Actions "
-                . 'runs of the head commit (checks), reviews, review comments (at lines) and comments. mergeable '
-                . 'null: GitHub is still computing it, get again.',
+                . 'runs (checks) and commit statuses (statuses, e.g. license/cla) of the head commit, reviews, review '
+                . 'comments (at lines) and comments. mergeable null: GitHub is still computing it, get again.',
             'inputSchema' => ['type' => 'object', 'properties' => [
                 'number' => $int('pull request number'),
                 'comments_page' => $int('page of the comments and review comments (100 per page), default 1'),
@@ -540,6 +541,7 @@ function callTool(string $name, array $args)
                 'merged_by' => $pull['merged_by']['login'] ?? null,
                 'body' => $pull['body'] ?? '',
                 'checks' => checks((string)($pull['head']['sha'] ?? '')),
+                'statuses' => statuses((string)($pull['head']['sha'] ?? '')),
                 'reviews' => array_map(fn($r) => [
                     'id' => $r['id'] ?? null,
                     'author' => $r['user']['login'] ?? null,
@@ -957,6 +959,23 @@ function checks(string $sha): array
         return ['error' => $e->getMessage() . ' - the token needs Actions: Read for the checks'];
     }
     return array_map('ciRun', $runs['workflow_runs'] ?? []);
+}
+
+/**
+ * the commit statuses of a commit (e.g. license/cla of the CLA assistant) - an error doesn't fail get_pull_request
+ */
+function statuses(string $sha): array
+{
+    if ($sha === '') {
+        return [];
+    }
+    try {
+        $status = rest('GET', repoPath() . "/commits/$sha/status");
+    } catch (ToolError $e) {
+        return ['error' => $e->getMessage() . ' - the token needs Commit statuses: Read for the statuses'];
+    }
+    return array_map(fn($s) => pick($s, ['context', 'state', 'description', 'target_url', 'updated_at']),
+        $status['statuses'] ?? []);
 }
 
 function ciRun(array $run): array

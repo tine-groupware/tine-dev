@@ -64,8 +64,9 @@ Period: what the user says, else the last 14 days ("all open" = the backlog). Re
 1. **Pull requests:** `list_pull_requests` `sort: updated` (until `updated_at` is before the period). Needs
    attention: no maintainer review yet, new commits / comments after the last maintainer review or comment, or
    ready to merge (approved, checks green). Dependabot PRs in a separate line.
-2. **Issues:** `list_issues` `state: all`, `sort: updated`, `since`, `per_page: 100`, then `get_issue` for those
-   with comments (last page with `comments_page` if > 100). Needs attention: open and no maintainer comment yet
+2. **Issues:** `list_issues` `state: all`, `sort: updated`, `since`, `per_page: 100` (next `page` until one is
+   empty - pull requests are skipped, so pages can be short), then `get_issue` for those with comments (last page
+   with `comments_page` if > 100). Needs attention: open and no maintainer comment yet
    (**new**), `state_reason: reopened` (**re-opened**), or the last comment is from the community (**answer**, also
    on closed ones: "still happens").
 3. **Discussions:** `list_discussions` (recently updated first, next pages with `after` until `updatedAt` is before
@@ -147,6 +148,9 @@ Labels are proposed in the overview and set with the user's OK, like the other d
    * Code style (skill `phpcs`), file headers (skill `phpdocheader`), tests where possible, no secrets / hostnames.
    * Commit messages in the format of skill `contributing` (`fix(App): ...`); otherwise propose squash with a proper
      title.
+   * **CLA:** `statuses` context `license/cla` (CLA assistant) must be `success` - otherwise the contributor has to
+     sign it first (the assistant's comment has the link; remind them in the review). Dependabot can't sign: the
+     user decides.
    * `checks` (the CI of the PR's head commit): failed → which test (`get_ci_run`, `get_ci_job_log`), caused by the
      PR or failing on `main` as well (CI of `main`, Overview step 0); `conclusion: action_required` → runs of a
      first-time contributor wait for the approval of a maintainer (tell the user - web UI); `checks.error` → the
@@ -159,7 +163,8 @@ Labels are proposed in the overview and set with the user's OK, like the other d
    line: `side: LEFT` with the old line number). `REQUEST_CHANGES` for blocking findings, `COMMENT` otherwise,
    `APPROVE` only when the user wants to merge. Replies in review threads: `reply_to_review_comment`.
 4. **Merge** - only on the user's word, never on your own, and only if: the checks of the head commit green
-   (check them again right before merging; red only for a reason the user accepts, e.g. the same failure on `main`), `mergeable_state: clean` (`dirty` = conflicts → ask the contributor to rebase; `blocked` = a required
+   (check them again right before merging; red only for a reason the user accepts, e.g. the same failure on `main`),
+   CLA signed (`license/cla` `success`), `mergeable_state: clean` (`dirty` = conflicts → ask the contributor to rebase; `blocked` = a required
    review / check is missing), no open change requests, head = the reviewed sha. `merge_pull_request` with
    `sha` = the reviewed head sha, `merge_method: merge` (commits as they are, like in gitlab) or `squash` with a
    proper `commit_title` if the commits are messy - propose, the user decides. Then a short thank-you comment if

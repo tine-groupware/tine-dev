@@ -964,12 +964,13 @@ never sees it.
    Fine-grained tokens): resource owner `tine-groupware`, *Only select repositories*: `tine-groupware/tine`, with an
    expiry date (the organization may have to approve it). Repository permissions: Metadata: Read (set
    automatically), Issues: Read and write, Pull requests: Read and write, Discussions: Read and write, Repository
-   security advisories: Read and write, Actions: Read (CI status of pull requests) - nothing else. Creating /
-   editing advisories also needs the admin or security manager role on the repository. Only for release day (skill
-   `release`, changes the release description) and merging pull requests (skill `community`): Contents: Read and
-   write - GitHub has no narrower permission for these (it would allow pushes to the repository, but githubctl only
-   offers changing release descriptions and merging a reviewed pull request). Merging a pull request that changes
-   `.github/workflows` would also need Workflows: Read and write - better merge such a pull request in the web UI.
+   security advisories: Read and write, Actions: Read (CI), Commit statuses: Read (CLA check of pull requests) -
+   nothing else. Creating / editing advisories also needs the admin or security manager role on the repository.
+   Only for release day (skill `release`, changes the release description) and merging pull requests (skill
+   `community`): Contents: Read and write - GitHub has no narrower permission for these (it would allow pushes to the
+   repository, but githubctl only offers changing release descriptions and merging a reviewed pull request). Merging
+   a pull request that changes `.github/workflows` would also need Workflows: Read and write - better merge such a
+   pull request in the web UI.
 2. `.env`: `GITHUB_TOKEN=...` (optional `GITHUBCTL_REPO=owner/repo`, e.g. a test repo to try the write tools).
 3. your profile in `pullup.yml`: add `"githubctl"` to `composeFiles` (next to `"aicoding"` and a client module).
 4. `docker compose up -d githubctl claude-code` - githubctl and the clients are not recreated by
