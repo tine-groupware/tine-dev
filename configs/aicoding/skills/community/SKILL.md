@@ -42,6 +42,12 @@ gitlab MRs: skills `coding` and `mergerequests`.
 * **Maintainer posts:** `author_association` / `authorAssociation` `OWNER`, `MEMBER` or `COLLABORATOR`, plus the
   user's login and the team logins the user names (keep them in memory) - with a private org membership GitHub can
   show a team member as `CONTRIBUTOR`. All others are community.
+* **Bots don't count** when looking for the newest post / who had the last word: logins ending in `[bot]`
+  (`github-actions[bot]` = the stale workflow, `dependabot[bot]`) and `CLAassistant`. The stale workflow
+  (`.github/workflows/stale-issues.yaml`) labels issues without activity for 90 days `Stale` and closes them 30
+  days later as `not_planned`, except issues labelled `feature` or `in-progress`. Propose `in-progress` for
+  confirmed bugs / issues someone works on, point out stale-closed issues that still matter (open PR, confirmed bug,
+  unanswered question) and propose to reopen them.
 * The code of a pull request, fetched directly from the public repository (no credentials; writes only refs and
   objects): `git -c safe.directory='*' fetch --no-tags https://github.com/tine-groupware/tine.git
   +refs/pull/<n>/head:refs/remotes/github/pr/<n> +refs/heads/main:refs/remotes/github/main`, then
