@@ -19,6 +19,11 @@ The client has no docker access and no git credentials. The stack and git remote
 are read-only: run git with `-c safe.directory=*` if needed, `checkout --no-track`, no `git submodule update`
 (`change_branch` does it).
 
+Compose commands the user runs on the host (e.g. recreating a service after a token change): always as
+`eval "$(./console docker:composestring) <args>"` in tine-dev (e.g. `... up -d gitlab-mcp devctl`), never as plain
+`docker compose <args>` - that reads only `docker-compose.yml`, without the compose files of the profile (the
+services of `aicoding` and the other modules) and the env of `./console` (images, dataset, host paths).
+
 ## Switch to a branch
 
 Always in this order, each step finished before the next:

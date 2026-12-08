@@ -43,8 +43,8 @@ around this - a person grants access by adding the tag in Taiga; ask the user if
 ## Errors
 
 * "TAIGA_URL is not set", "Taiga login failed" or HTTP 401: the user has to set / fix the Taiga settings (README of
-  tine-dev, "AI coding clients" → Taiga) and run `docker compose up -d taigactl` on the host. Never ask for
-  credentials in the chat.
+  tine-dev, "AI coding clients" → Taiga) and run `eval "$(./console docker:composestring) up -d taigactl"` in
+  tine-dev on the host. Never ask for credentials in the chat.
 * HTTP 403 / 404: the Taiga user lacks access to the project, or the story doesn't exist. Tell the user, don't retry.
 * "not accessible via taigactl": the story lacks the access tag. Tell the user, don't retry.
 * "unknown status / member / sprint": the error lists the existing names - use one of them or ask the user.

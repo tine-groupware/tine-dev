@@ -67,7 +67,8 @@ the tools take no owner / repo. The client has no GitHub token and no `gh` CLI; 
 ## Errors
 
 * "GITHUB_TOKEN is not set" or HTTP 401: the user has to create / renew the token (README of tine-dev, "AI coding
-  clients" → GitHub) and run `docker compose up -d githubctl` on the host. Never ask for the token in the chat.
+  clients" → GitHub) and run `eval "$(./console docker:composestring) up -d githubctl"` in tine-dev on the host.
+  Never ask for the token in the chat.
 * HTTP 403 / 404: the token lacks a permission (Issues, Pull requests, Discussions, Repository security advisories:
   Read and write; releases and merging: Contents: Read and write; `checks`: Actions: Read; `statuses`: Commit
   statuses: Read) or, for advisories, the user lacks the admin / security manager role. Tell the user, don't retry.

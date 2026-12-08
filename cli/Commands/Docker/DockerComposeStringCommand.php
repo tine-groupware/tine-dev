@@ -13,7 +13,8 @@ class DockerComposeStringCommand extends DockerCommand
         
         $this
             ->setName('docker:composestring')
-            ->setDescription('todo')
+            ->setDescription('prints the docker compose command of the profile (compose files, env) for own compose'
+                . ' commands: eval "$(./console docker:composestring) ps"')
             ->setHelp('')
         ;
     }

@@ -40,9 +40,10 @@ expired token) or 403 `insufficient_granular_scope`, or devctl `fetch` / `push` 
    everyone).
 2. Instructions: log in to gitlab in the browser, open the developer console on any gitlab page, paste the script,
    Enter. It creates `GITLAB_ACCESS_TOKEN` and `GITLAB_GIT_TOKEN` and prints the lines for the `.env` of tine-dev.
-3. Then: put them into `.env` of tine-dev and recreate on the host: `docker compose up -d gitlab-mcp` (gitlab-mcp)
-   resp. `docker compose up -d devctl` (git token; `./console docker:up` skips both). New tokens don't replace old
-   ones - revoke those in gitlab (avatar → Preferences → Access tokens).
+3. Then: put them into `.env` of tine-dev and recreate in tine-dev on the host:
+   `eval "$(./console docker:composestring) up -d gitlab-mcp devctl"` (devctl uses both tokens: git, `gitlab_artifact`
+   / `gitlab_upload`; `./console docker:up` skips both services). New tokens don't replace old ones - revoke those in
+   gitlab (avatar → Preferences → Access tokens).
 
 Never ask the user to paste a token into the chat.
 

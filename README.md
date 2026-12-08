@@ -71,6 +71,16 @@ In case tine stops working after a branch switch or computer restart run "./cons
 ## Console Commands
 Run `./console` in tine-dev directory to see available Commands
 
+**docker compose:** run compose commands of your own (e.g. recreate a single service) in the tine-dev directory
+via `./console docker:composestring` - it prints the `docker compose` command with all compose files of your
+profile (`pullup.yml`) and the env `./console` sets (images, dataset, host paths):
+
+    eval "$(./console docker:composestring) up -d gitlab-mcp devctl"
+    eval "$(./console docker:composestring) ps"
+
+A plain `docker compose ...` reads only `docker-compose.yml`: it doesn't know the services of the modules (e.g.
+`gitlab-mcp`, `devctl`, `claude-code` of `aicoding`) and would recreate containers without that env.
+
 ## pullup.yml
 
 The stack is configured in profiles: `.pullup.yml` (committed) has the profiles `default` (local development),
@@ -265,7 +275,7 @@ What it does (without any options):
     ./console docker:up --detached
     ./console tine:awaitdb
     ./console tine:install >/dev/null 2>&1
-    docker compose ... logs -f   # after a key press, only with a terminal
+    eval "$(./console docker:composestring) logs -f"   # after a key press, only with a terminal
 
 # Development
 
@@ -942,8 +952,8 @@ The permission names may differ between gitlab versions (the list: GraphQL query
 names a missing permission in its 403 answer (e.g. `insufficient_granular_scope` ... `[Job: Read]` when reading a
 job log without it). Without fine-grained tokens: `GITLAB_GIT_TOKEN` needs the scopes `read_repository` and
 `write_repository`, gitlab-mcp `api` (which allows much more - prefer fine-grained tokens). After changing a token:
-`docker compose up -d gitlab-mcp devctl` (devctl uses `GITLAB_ACCESS_TOKEN` too, for `gitlab_artifact` /
-`gitlab_upload`; `GITLAB_GIT_TOKEN` only devctl; both are not recreated by `./console docker:up`).
+`eval "$(./console docker:composestring) up -d gitlab-mcp devctl"` (devctl uses `GITLAB_ACCESS_TOKEN` too, for
+`gitlab_artifact` / `gitlab_upload`; `GITLAB_GIT_TOKEN` only devctl; both are not recreated by `./console docker:up`).
 
 **Push:** the token stays in devctl, the client never sees it (git gets it via askpass from the environment).
 devctl pushes the checked out branch `pu/<DEVCTL_DEVELOPER>/...` to `DEVCTL_GIT_REMOTE`, only via https and only if
@@ -973,8 +983,8 @@ never sees it.
    pull request in the web UI.
 2. `.env`: `GITHUB_TOKEN=...` (optional `GITHUBCTL_REPO=owner/repo`, e.g. a test repo to try the write tools).
 3. your profile in `pullup.yml`: add `"githubctl"` to `composeFiles` (next to `"aicoding"` and a client module).
-4. `docker compose up -d githubctl claude-code` - githubctl and the clients are not recreated by
-   `./console docker:up`; the same after changing the token or the repo.
+4. `eval "$(./console docker:composestring) up -d githubctl claude-code"` - githubctl and the clients are not
+   recreated by `./console docker:up`; the same after changing the token or the repo.
 5. Check in Claude Code: `/mcp` lists `github` as connected.
 
 *Tools:*
@@ -1055,8 +1065,8 @@ user may do in Taiga.
    `<host of TAIGA_URL>/api/v1`; otherwise set `TAIGA_API_URL` (taiga.io: `https://api.taiga.io/api/v1`).
    Another access tag than `public-ai`: `TAIGA_ACCESS_TAG`.
 2. `pullup.json`: add `"taigactl"` to `composeFiles` (next to `"aicoding"` and a client module).
-3. `docker compose up -d taigactl claude-code` - taigactl and the clients are not recreated by
-   `./console docker:up`; the same after changing the settings.
+3. `eval "$(./console docker:composestring) up -d taigactl claude-code"` - taigactl and the clients are not
+   recreated by `./console docker:up`; the same after changing the settings.
 4. Check in Claude Code: `/mcp` lists `taiga` as connected.
 
 *Tools:*
@@ -1098,7 +1108,8 @@ JSON, DEBUG) and writes PHP errors of web requests to a file (`configs/aicoding/
 them after ~1 KB in docker logs, and they are no longer in docker logs of web then). Both live in the volume
 `tine20-logs` (`/var/log/tine20` in web), the clients get it read-only at `/workspace/logs`. `docker:up -d` and
 `docker:webpackrestart` empty them (they grow by MBs per minute on DEBUG). The normal log in docker logs is unchanged.
-After enabling it: `./console docker:up -d` (web) and `docker compose up -d claude-code` (the client).
+After enabling it: `./console docker:up -d` (web) and `eval "$(./console docker:composestring) up -d claude-code"`
+(the client).
 
 **Users / Linux:** bind mounts keep the uid of the host, the clients' images run as `node` (uid 1000) - with a
 checkout of another uid they couldn't write it. `configs/aicoding/run-as-checkout-owner.sh` (needs root) gives
@@ -1127,8 +1138,8 @@ Nothing in `aicoding.yml` needs to change.
 
 **Migrating from the old `opencode` module:** replace `"opencode"` in your profile (`pullup.yml`) with
 `"aicoding", "aicoding-opencode"` (and/or `"aicoding-claude-code"`), then run
-`docker compose up -d --remove-orphans` once (or `docker rm -f` the containers you dropped)
-and `./console docker:up`.
+`eval "$(./console docker:composestring) up -d --remove-orphans"` once (or `docker rm -f` the containers you
+dropped) and `./console docker:up`.
 
 ## opencode
 
@@ -1172,7 +1183,7 @@ You might need to add a UFW rule to allow outgoing connections to the AI-API ser
 
 Sessions run as `node` (with the uid/gid of the owner of the checkout), never use `-u root`: files root creates
 (git objects, checked out files, `claude-data`) belong to root on the host then. Containers from before
-`post_start` (`user: root`) need a recreation: `docker compose up -d claude-code`.
+`post_start` (`user: root`) need a recreation: `eval "$(./console docker:composestring) up -d claude-code"`.
 
 Paths in the container:
 
