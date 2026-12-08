@@ -156,8 +156,8 @@ Labels are proposed in the overview and set with the user's OK, like the other d
    * Commit messages in the format of skill `contributing` (`fix(App): ...`); otherwise propose squash with a proper
      title.
    * **CLA:** `statuses` context `license/cla` (CLA assistant) must be `success` - otherwise the contributor has to
-     sign it first (the assistant's comment has the link; remind them in the review). Dependabot can't sign: the
-     user decides.
+     sign it first (the assistant's comment has the link; remind them in the review). Not for Dependabot PRs -
+     Dependabot doesn't sign, ignore the check there.
    * `checks` (the CI of the PR's head commit): failed → which test (`get_ci_run`, `get_ci_job_log`), caused by the
      PR or failing on `main` as well (CI of `main`, Overview step 0); `conclusion: action_required` → runs of a
      first-time contributor wait for the approval of a maintainer (tell the user - web UI); `checks.error` → the
@@ -171,10 +171,11 @@ Labels are proposed in the overview and set with the user's OK, like the other d
    `APPROVE` only when the user wants to merge. Replies in review threads: `reply_to_review_comment`.
 4. **Merge** - only on the user's word, never on your own, and only if: the checks of the head commit green
    (check them again right before merging; red only for a reason the user accepts, e.g. the same failure on `main`),
-   CLA signed (`license/cla` `success`), `mergeable_state: clean` (`dirty` = conflicts → ask the contributor to rebase; `blocked` = a required
-   review / check is missing), no open change requests, head = the reviewed sha. `merge_pull_request` with
-   `sha` = the reviewed head sha, `merge_method: merge` (commits as they are, like in gitlab) or `squash` with a
-   proper `commit_title` if the commits are messy - propose, the user decides. Then a short thank-you comment if
+   CLA signed (`license/cla` `success`, not for Dependabot), `mergeable_state: clean` (`dirty` = conflicts → ask the
+   contributor to rebase; `blocked` = a required review / check is missing), no open change requests, head = the
+   reviewed sha. `merge_pull_request` with `sha` = the reviewed head sha, `merge_method: merge` (commits as they
+   are, like in gitlab) or `squash` with a proper `commit_title` if the commits are messy - propose, the user
+   decides. Then a short thank-you comment if
    the review didn't have one. The change reaches gitlab `main` with the next run of the merge job.
 5. **Backport** - bug fixes the supported major branches need too (the bug exists there - check with git / the
    reproduction; features: no backport unless the user wants it). Propose it together with the merge; after the
@@ -192,7 +193,7 @@ Labels are proposed in the overview and set with the user's OK, like the other d
 **Dependabot PRs:** check the bump (security fix? major version? changelog), whether gitlab `main` already has it
 (`git show origin/main:tine20/composer.lock` / `package-lock.json`) → propose closing as superseded; otherwise
 propose merge (security fixes also for the supported branches - like a backport, or as an own gitlab MR). The user
-decides.
+decides. The CLA check stays pending on Dependabot PRs - ignore it.
 
 ## Discussions
 
