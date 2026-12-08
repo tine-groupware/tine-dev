@@ -982,6 +982,7 @@ never sees it.
 |------|------|
 | `list_issues`, `search_issues`, `get_issue` | issues (incl. comments; search with GitHub search syntax) |
 | `create_issue`, `update_issue`, `add_issue_comment` | create / change issues (title, body, state, labels, assignees), comment |
+| `list_labels`, `create_label`, `add_issue_labels` | labels of the repository, create one, add labels to an issue (only existing labels - no label by typo) |
 | `list_pull_requests`, `get_pull_request`, `list_pull_request_files` | pull requests (incl. CI runs, reviews, comments, patches) |
 | `create_pull_request_review`, `reply_to_review_comment` | review (comment / request changes / approve, comments at lines), reply in a review thread |
 | `update_pull_request`, `merge_pull_request` | change title / body, close / reopen; merge (only the reviewed head sha) |
@@ -1004,9 +1005,10 @@ create a discussion in "Announcements" about ...
 
 *Community:* `check the community` (or `what's new on GitHub since Monday`) - the skill `community` lists the issues
 (new, re-opened, new comments), pull requests and discussions that wait for a maintainer, with a proposal for each.
-Then it works through the ones you choose: analyses issues, reproduces and fixes bugs (own branch, gitlab MR),
-reviews pull requests, merges them when you say so and backports bug fixes into the oldest affected supported major
-branch (cherry-pick, gitlab MR - GitHub has only `main`), drafts answers and closes resolved discussions.
+Then it works through the ones you choose: analyses and labels issues (app / area, new labels with your OK),
+reproduces and fixes bugs (own branch, gitlab MR), reviews pull requests, merges them when you say so and
+backports bug fixes into the oldest affected supported major branch (cherry-pick, gitlab MR - GitHub has only
+`main`), drafts answers and closes resolved discussions.
 
 - Issues, pull requests, reviews, comments and discussions are **public**: the client shows the text and waits for
   your OK before it writes anything; it merges, approves and closes only when you say so.

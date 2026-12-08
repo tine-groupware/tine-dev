@@ -64,8 +64,9 @@ Period: what the user says, else the last 14 days ("all open" = the backlog). Re
    (`isAnswerable`) not answered yet.
 
 Show one table per kind: link | title | author | why (new, re-opened, new comment, new commits, ready) | proposal
-(one line, e.g. "answer: config option X", "duplicate of #12", "bug, reproduce on 2025.11", "review", "merge").
-Ask which to work on (default: all, in this order). Then work them as below and collect the drafts.
+(one line, e.g. "answer: config option X", "duplicate of #12", "bug, reproduce on 2025.11", "review", "merge") |
+for issues the labels to add (see "Labels", new labels marked). Ask which to work on (default: all, in this order).
+Then work them as below and collect the drafts.
 
 ## Issues
 
@@ -90,6 +91,25 @@ Ask which to work on (default: all, in this order). Then work them as below and 
    target branch), workaround if any. Not reproducible: what was tried, which details are needed. Close
    (`update_issue` `state: closed`, `state_reason: completed`) only when the user says - usually after the MR is
    merged.
+
+### Labels
+
+Every issue worked on gets the label of the app or area it belongs to (also issues of the period that have none).
+
+1. `list_labels` once per run. The existing labels mix app names (`Tinebase`, `Setup`, `ActiveSync`) and areas
+   (`email` = Felamimail, `docker`, `webserver`, `update`, `gdpr`, `accessibility`, ...) plus kinds (`bug`) - use
+   what exists, even if named differently than the app (Felamimail → `email`). Look at how earlier issues of the
+   same app were labelled (`search_issues` `label:<name>`) when unsure.
+2. App / area from the analysis: the code the issue is about (`tine20/<App>/...`), not only the words of the
+   reporter. Several apps: several labels. A bug (reproduced or clear from the code): also `bug`.
+3. No matching label: propose a new one in the style of the existing ones - an app with its name as in tine
+   (`Calendar`, `Addressbook`, `Filemanager`), an area in lower case (`docker`) - with a short description
+   (e.g. "app Calendar") and the color of the existing labels of that kind. `create_label` after the OK, never
+   variants of an existing label (`calendar` next to `Calendar`).
+4. `add_issue_labels` (keeps the other labels; `update_issue` `labels` replaces them all). Never remove labels of
+   maintainers or bots (`Stale`, `wontfix`) unless the user asks.
+
+Labels are proposed in the overview and set with the user's OK, like the other drafts.
 
 ## Pull requests
 

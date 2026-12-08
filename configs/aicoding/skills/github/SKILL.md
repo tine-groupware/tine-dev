@@ -23,6 +23,10 @@ the tools take no owner / repo. The client has no GitHub token and no `gh` CLI; 
 * issues: `list_issues` (`sort`, `since`), `search_issues` (GitHub search syntax, the repo is added), `get_issue`
   (with comments), `create_issue`, `update_issue`, `add_issue_comment`. They work on pull request numbers too
   (comments, labels, assignees).
+* labels: `list_labels`, `create_label` (name, color, description), `add_issue_labels` (adds, keeps the others -
+  `update_issue` `labels` replaces all). Only existing labels are accepted ("unknown label" - nothing was
+  changed); a new label only with `create_label` after the user's OK. Labelling issues by app / area: skill
+  `community`.
 * pull requests: `list_pull_requests`, `get_pull_request` (head / base, mergeability, `checks` = GitHub Actions runs
   of the head commit, reviews, review comments, comments), `list_pull_request_files` (patches, cut when long),
   `create_pull_request_review` (`COMMENT` / `REQUEST_CHANGES` / `APPROVE`, comments at lines),

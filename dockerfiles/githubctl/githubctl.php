@@ -145,7 +145,7 @@ function tools(): array
             'inputSchema' => ['type' => 'object', 'properties' => [
                 'title' => ['type' => 'string'],
                 'body' => ['type' => 'string', 'description' => 'markdown'],
-                'labels' => $strings('label names'),
+                'labels' => $strings('names of existing labels (list_labels)'),
                 'assignees' => $strings('GitHub logins'),
             ], 'required' => ['title']],
         ],
@@ -159,7 +159,7 @@ function tools(): array
                 'body' => ['type' => 'string', 'description' => 'markdown'],
                 'state' => ['type' => 'string', 'enum' => ['open', 'closed']],
                 'state_reason' => ['type' => 'string', 'enum' => ['completed', 'not_planned', 'duplicate', 'reopened']],
-                'labels' => $strings('label names (replaces all labels)'),
+                'labels' => $strings('names of existing labels (replaces all labels; add_issue_labels keeps them)'),
                 'assignees' => $strings('GitHub logins (replaces all assignees)'),
             ], 'required' => ['number']],
         ],
@@ -170,6 +170,33 @@ function tools(): array
                 'number' => $int('issue number'),
                 'body' => ['type' => 'string', 'description' => 'markdown'],
             ], 'required' => ['number', 'body']],
+        ],
+        // labels
+        [
+            'name' => 'list_labels',
+            'description' => "List the labels of $repo (name, description, color).",
+            'inputSchema' => ['type' => 'object', 'properties' => [
+                'per_page' => $int('default 100', 1, 100),
+                'page' => $int('default 1'),
+            ]],
+        ],
+        [
+            'name' => 'create_label',
+            'description' => "Create a label in $repo (public).",
+            'inputSchema' => ['type' => 'object', 'properties' => [
+                'name' => ['type' => 'string'],
+                'color' => ['type' => 'string', 'description' => '6 hex digits without #, e.g. "1d76db"'],
+                'description' => ['type' => 'string', 'description' => 'max 100 chars'],
+            ], 'required' => ['name', 'color']],
+        ],
+        [
+            'name' => 'add_issue_labels',
+            'description' => "Add labels to an issue (or pull request) of $repo, keeping its other labels. Only "
+                . 'existing labels (create_label first).',
+            'inputSchema' => ['type' => 'object', 'properties' => [
+                'number' => $int('issue number'),
+                'labels' => $strings('names of existing labels (list_labels)'),
+            ], 'required' => ['number', 'labels']],
         ],
         // pull requests
         [
@@ -426,18 +453,46 @@ function callTool(string $name, array $args)
                 'comments_list' => array_map('comment', $comments),
             ];
         case 'create_issue':
-            $issue = rest('POST', "$repo/issues", pick($args, ['title', 'body', 'labels', 'assignees']));
-            return issueSummary($issue);
+            $body = pick($args, ['title', 'body', 'labels', 'assignees']);
+            if (isset($body['labels'])) {
+                $body['labels'] = existingLabels($body['labels']);
+            }
+            return issueSummary(rest('POST', "$repo/issues", $body));
         case 'update_issue':
             $number = num($args);
             $body = pick($args, ['title', 'body', 'state', 'state_reason', 'labels', 'assignees']);
             if (!$body) {
                 throw new ToolError('nothing to update');
             }
+            if (isset($body['labels'])) {
+                $body['labels'] = existingLabels($body['labels']);
+            }
             return issueSummary(rest('PATCH', "$repo/issues/$number", $body));
         case 'add_issue_comment':
             $number = num($args);
             return comment(rest('POST', "$repo/issues/$number/comments", ['body' => required($args['body'] ?? '', 'body')]));
+
+        // ------------------------------------------------------------------------------------------- labels
+        case 'list_labels':
+            return array_map('label', rest('GET', "$repo/labels", null,
+                ['per_page' => $args['per_page'] ?? 100, 'page' => $args['page'] ?? 1]));
+        case 'create_label':
+            $color = strtolower(ltrim((string)($args['color'] ?? ''), '#'));
+            if (!preg_match('/^[0-9a-f]{6}$/', $color)) {
+                throw new ToolError('color: 6 hex digits required, e.g. "1d76db"');
+            }
+            return label(rest('POST', "$repo/labels", [
+                'name' => trim(required($args['name'] ?? '', 'name')),
+                'color' => $color,
+            ] + pick($args, ['description'])));
+        case 'add_issue_labels':
+            $number = num($args);
+            $labels = existingLabels($args['labels'] ?? null);
+            if (!$labels) {
+                throw new ToolError('labels: at least one label required');
+            }
+            $result = rest('POST', "$repo/issues/$number/labels", ['labels' => $labels]);
+            return ['number' => $number, 'labels' => array_column($result, 'name')];
 
         // ------------------------------------------------------------------------------------ pull requests
         case 'list_pull_requests':
@@ -849,6 +904,34 @@ function checks(string $sha): array
     }
     return array_map(fn($r) => pick($r, ['name', 'event', 'status', 'conclusion', 'created_at', 'html_url']),
         $runs['workflow_runs'] ?? []);
+}
+
+function label(array $label): array
+{
+    return pick($label, ['name', 'description', 'color']);
+}
+
+/**
+ * Setting labels via the REST API of issues can create unknown labels on the fly - here only existing labels are
+ * accepted (a typo must not create a public label), new ones via create_label.
+ *
+ * @return string[]
+ */
+function existingLabels($names): array
+{
+    $names = stringList($names ?? [], 'labels');
+    foreach ($names as $labelName) {
+        try {
+            rest('GET', repoPath() . '/labels/' . rawurlencode($labelName));
+        } catch (ToolError $e) {
+            if (str_contains($e->getMessage(), 'HTTP 404')) {
+                throw new ToolError("unknown label: $labelName (list_labels; a new one: create_label) - nothing "
+                    . 'was changed');
+            }
+            throw $e;
+        }
+    }
+    return $names;
 }
 
 function discussionId(int $number): string
