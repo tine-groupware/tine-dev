@@ -20,6 +20,9 @@
             'read_work_item', 'create_work_item',
             'update_work_item', 'read_label', // task board (skill board): move issues between label columns
             'read_pipeline', 'read_job', 'read_job_artifact',
+            // retry a job (run_job, e.g. the e2e job: random fails, the repeated runs of new e2e tests) or a whole
+            // pipeline (update_pipeline, also cancel) of the same code
+            'run_job', 'update_pipeline',
             // devctl gitlab_upload: images (e.g. screenshots) for MR descriptions and notes
             'create_markdown_upload', 'read_markdown_upload'],
         // git over https: devctl tools fetch and push (download_code: clone / fetch / git archive)

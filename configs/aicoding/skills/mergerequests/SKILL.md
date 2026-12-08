@@ -131,6 +131,11 @@ With the tools here:
 4. **Reproduce** the race with a temporary e2e test / puppeteer script via `exec` in `e2etests` (never commit it,
    always `afterAll(() => lib.closeBrowser())` - otherwise jest doesn't exit and `exec` hangs until its timeout;
    run it with `timeout 300 npm test ... > /tmp/x.log 2>&1` and grep the log).
+5. **Retry** (a random fail the user wants retriggered, the repeated runs of a new e2e test - skill `contributing`):
+   `retry_pipeline_job` with the id of the failed / passed job (e.g. `js-e2e-tests-source`), `retry_pipeline` for
+   all failed jobs of a pipeline. Both run the same code again - after a new commit or a rebase the push starts a new
+   pipeline anyway. A 403 `[Job: Run]` / `[Pipeline: Update]`: the token is older than these permissions of the token
+   script (see "Missing or insufficient gitlab tokens").
 
 ## Reviews
 
