@@ -55,15 +55,17 @@ gitlab MRs: skills `coding` and `mergerequests`.
   `git diff github/main...github/pr/<n>`, `git log --format='%h %an <%ae> %s' github/main..github/pr/<n>`.
   github.com not reachable: `list_pull_request_files` (patches, long ones cut).
 * **GitHub CI:** the workflow "tine20 php unit test CI" (`.github/workflows/php-unit-test.yml`) runs PHPUnit with
-  `tests/tine20/GithubTests.php` (a curated subset) on PHP 8.3 and 8.4, on every push to `main` and every pull
-  request. Tools: `list_ci_runs` (`head_sha` or `branch`), `get_ci_run` (jobs, failed steps), `get_ci_job_log`
+  `tests/tine20/GithubTests.php` (a curated subset) on the PHP versions of its matrix, on every push to `main` and
+  every pull request. Other workflows (e.g. the stale workflow, `event: schedule`) run on `main` too - only its
+  runs count. Tools: `list_ci_runs` (`head_sha` or `branch`), `get_ci_run` (jobs, failed steps), `get_ci_job_log`
   (end of the log, or `contains: "fail"`). Re-running a run: the user in the web UI.
 
 ## Overview ("check the community")
 
 Period: what the user says, else the last 14 days ("all open" = the backlog). Read only, then one message.
 
-0. **CI of `main`:** fetch `github/main` (Background), `list_ci_runs` `head_sha` = `git rev-parse github/main`.
+0. **CI of `main`:** fetch `github/main` (Background), `list_ci_runs` `head_sha` = `git rev-parse github/main`,
+   `event: push`.
    * all runs `conclusion: success` → green, one line in the overview
    * `status` queued / in_progress → say so (and the result of the commit before)
    * no run for that commit → the newest run of `branch: main` and its commit
@@ -198,9 +200,16 @@ Labels are proposed in the overview and set with the user's OK, like the other d
 6. **Close without merging** (after the OK): a comment with the reason, then `update_pull_request` `state: closed`.
 
 **Dependabot PRs:** check the bump (security fix? major version? changelog), whether gitlab `main` already has it
-(`git show origin/main:tine20/composer.lock` / `package-lock.json`) → propose closing as superseded; otherwise
-propose merge (security fixes also for the supported branches - like a backport, or as an own gitlab MR). The user
-decides. The CLA check stays pending on Dependabot PRs - ignore it.
+(`git show origin/main:tine20/composer.lock` / `package-lock.json`) → propose closing as superseded. Otherwise, as
+the user handled them so far:
+* npm in `tests/e2etests` (lock file bumps): **merge on GitHub** (CI green). Bumps of `puppeteer` itself: ask - the
+  e2e tests in gitlab run with it.
+* composer in `tine20` and npm in `tine20/Tinebase/js`: **not merged on GitHub** - update them in gitlab (one MR
+  for several packages, target like a bug fix / security fix: skill `contributing`; the LTS branch may have other
+  major versions of a package), then close the PRs with a short comment (Dependabot also closes a PR itself once
+  `main` has the version).
+
+The user decides. The CLA check stays pending on Dependabot PRs - ignore it.
 
 ## Discussions
 
