@@ -34,6 +34,9 @@ Always in this order, each step finished before the next:
      local branch has own commits or diverged), stop and ask the user - never reset or rebase it on your own.
    * no local branch: `git checkout --no-track -b <branch> origin/<branch>`
    * uncommitted changes in the checkout: ask the user first (they are the user's work), don't stash or discard
+   * the user works in the same checkout and stack: check `git status -sb` / `git log -1` before code work - don't
+     assume the branch of an earlier session is still checked out. Switching away from a branch the user is working
+     on (or `change_branch`): only after asking.
 3. **Apply the branch to the stack:** devctl `change_branch` (pull of the images, submodules, composer, npm, webpack,
    cache, dataset). Takes minutes - wait for the result. Without it the stack runs the new code against the
    database of the previous branch: login hangs, tests fail for no reason.
