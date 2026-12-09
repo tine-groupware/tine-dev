@@ -8,7 +8,7 @@ description: >-
 license: AGPL-3.0
 metadata:
   author: Cornelius Weiss with Claude Code
-  version: "1.4"
+  version: "1.5"
 ---
 
 # Merge requests
@@ -91,7 +91,8 @@ with the MR specifics:
    a JS fix a small puppeteer script in `tests/e2etests` run via `exec` works too (e.g. on the login page, which loads
    ExtJS without login) - never commit it.
 6. **Commit:** as in skill `contributing` - only when the user asks.
-7. **Push:** devctl `push` (only own branches `pu/<you>/...`, `force: true` = force with lease after amend/rebase).
+7. **Push:** devctl `push` (only own branches `pu/<you>/...`, `force: true` = force with lease after amend/rebase -
+   no extra OK needed, see skill `coding`, step "Push").
 8. **MR:** see "Create a merge request" below. For a fix on top of someone else's MR: target branch = their
    source branch, and link it in the review thread of the original MR.
 9. **Afterwards:** tell the user which branch the checkout and the stack are on now; offer to switch back

@@ -8,7 +8,7 @@ description: >-
 license: AGPL-3.0
 metadata:
   author: Cornelius Weiss with Claude Code
-  version: "1.4"
+  version: "1.5"
 ---
 
 # Coding in the tine-dev AI coding setup
@@ -108,6 +108,14 @@ the checked out branch: if it doesn't have them yet, read them from the newest b
    line in `compose/aicoding-claude-code.yml`): never commit that line.
 6. Push: devctl `push` (only own branches `pu/<you>/...`). Merge request: skill `mergerequests`. Authentication
    errors of `fetch` / `push` or gitlab-mcp: skill `mergerequests`, "Missing or insufficient gitlab tokens".
+
+   **Force push** (`force: true` = force with lease) of an own branch is part of the workflow and needs no extra OK:
+   corrections of own commits not merged yet go into these commits (amend / fixup, skill `contributing`, "Commit"),
+   and a failed pipeline starts with a rebase onto the target branch ("Failed pipeline" there) - both rewrite what
+   was pushed. The user's request to work on the branch (review findings, a failed pipeline, a rebase, the rework
+   of a board task) is the OK to force push it. Say in the chat which branch and why before the push (e.g. "amend:
+   test case added", "rebased onto 2026.11"). Not covered: dropping commits or changes the request doesn't ask
+   for - ask first.
 
 ## New libraries (composer, npm, ...)
 

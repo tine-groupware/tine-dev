@@ -8,7 +8,7 @@ description: >-
 license: AGPL-3.0
 metadata:
   author: Paul Mehrer with Claude Code
-  version: "1.1"
+  version: "1.2"
 ---
 
 # Task board
@@ -24,7 +24,7 @@ the board only when asked ("work the board") - no polling.
 
   | Label | Meaning |
   |---|---|
-  | `To Do` | queued; moving a task here is the user's OK to commit, push and open a draft MR for it |
+  | `To Do` | queued; moving a task here is the user's OK to commit, push (also force push) and open a draft MR for it |
   | `In Progress` | Claude works on it |
   | `Feedback` | Claude asked questions in the issue and waits for the answer |
   | `Ready for Test` | draft MR is open, the user tests |
@@ -102,6 +102,7 @@ images with gitlab-mcp `download_attachment` (project, secret, file name as in t
 * Don't close task issues - the user does that after testing (or asks for it). When closing one, remove its column
   label in the same `update_issue` call (`labels: []` if it had no other labels - that clears them).
 * Change only the four column labels; never create labels (only use names taken from `list_labels`).
-* Moving a task to `To Do` is the OK to commit and push for that task only - not to merge, not to touch other
+* Moving a task to `To Do` is the OK to commit and push for that task only (also force push of its own branch after
+  amend / rebase, skill `coding`, step "Push") - not to merge, not to touch other
   branches or MRs.
 * `list_issue_discussions` returns `{items: [...]}` - jmespath `items[].notes[]`.
