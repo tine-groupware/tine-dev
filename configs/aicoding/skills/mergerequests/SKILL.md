@@ -24,9 +24,12 @@ In the tine-dev AI coding setup the client has no docker access and no git crede
   A 403 `insufficient_granular_scope` names the permission the token of gitlab-mcp lacks (e.g. `[Pipeline: Read]`
   for the jobs of a pipeline). A plain MR comment (`create_merge_request_note`) needs `[Work Item: Create]` -
   without it, post the same text as a thread (`create_merge_request_thread`).
+  Attachments (`/uploads/<secret>/<file name>` in descriptions / notes): images inline with `download_attachment`
+  (toolset `users`), other files with devctl `gitlab_attachment`.
 * **devctl**: `fetch`, `push`, `change_branch`, `tine_console`, `exec` (web, e2etests), `up`, `restart_webpack`,
   `ps`, `logs`, `data_list` (datasets; `data_use`, `data_drop`, `cleanup` only when the user asks, see skill `coding`),
-  `gitlab_artifact` (a file of job artifacts, e.g. a screenshot), `gitlab_upload` (an image for an MR description).
+  `gitlab_artifact` (a file of job artifacts, e.g. a screenshot), `gitlab_attachment` (an attachment of an issue / MR,
+  e.g. a docx), `gitlab_upload` (an image for an MR description).
 
 ### Missing or insufficient gitlab tokens
 

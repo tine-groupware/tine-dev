@@ -22,15 +22,16 @@ services:
       GITLAB_PERSONAL_ACCESS_TOKEN: "${GITLAB_ACCESS_TOKEN}"
       GITLAB_PERMISSION_MODE: "full"
       # pipeline and job tools (CI results)
-      # toolsets active from the start (otherwise e.g. replying in review threads needs discover_tools first)
-      GITLAB_TOOLSETS: "core,merge_requests,pipelines"
+      # toolsets active from the start (otherwise e.g. replying in review threads needs discover_tools first);
+      # users: download_attachment (images of issues / MRs / notes, e.g. screenshots on the task board, inline)
+      GITLAB_TOOLSETS: "core,merge_requests,pipelines,users"
     networks:
       - internal_network
       - external_network
 
   devctl:
     # dockerfiles/devctl, built by the CI (tag devctl-image-<version>)
-    image: ghcr.io/tine-groupware/tine-dev/devctl:1.7.0
+    image: ghcr.io/tine-groupware/tine-dev/devctl:1.8.0
     container_name: devctl
     restart: unless-stopped
     environment:
@@ -49,7 +50,7 @@ services:
       # tools fetch / push (optional): git token of the tine repo, pushes only pu/<DEVCTL_DEVELOPER>/...
       # to DEVCTL_GIT_REMOTE, if its push url starts with DEVCTL_GIT_URL_PREFIX. The client never sees the token.
       GITLAB_GIT_TOKEN: "${GITLAB_GIT_TOKEN:-}"
-      # tools gitlab_artifact / gitlab_upload: the token of gitlab-mcp, the client never sees it
+      # tools gitlab_artifact / gitlab_attachment / gitlab_upload: the token of gitlab-mcp, the client never sees it
       GITLAB_ACCESS_TOKEN: "${GITLAB_ACCESS_TOKEN:-}"
       GITLAB_API_URL: "${GITLAB_API_URL:-}"
       DEVCTL_DEVELOPER: "${DEVCTL_DEVELOPER:-}"
@@ -67,7 +68,7 @@ services:
       - /var/run/docker.sock:/var/run/docker.sock
       - "${TINE_DEV_DIR}:${TINE_DEV_DIR}"
       - "${TINE20_DIR}:${TINE20_DIR}"
-      # exchange dir of gitlab_artifact / gitlab_upload, /workspace/gitlab-files in the clients
+      # exchange dir of gitlab_artifact / gitlab_attachment / gitlab_upload, /workspace/gitlab-files in the clients
       - ./data/gitlab-files:/gitlab-files
     networks:
       - devctl-net

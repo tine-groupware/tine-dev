@@ -14,7 +14,7 @@
     const days = 180;
     const tokens = {
         // gitlab-mcp: MRs, review threads and notes, task board issues, pipelines, job logs and artifacts, file contents;
-        // devctl gitlab_artifact (job artifacts, e.g. screenshots) and gitlab_upload
+        // devctl gitlab_artifact (job artifacts, e.g. screenshots), gitlab_attachment and gitlab_upload
         GITLAB_ACCESS_TOKEN: ['read_project', 'read_code', 'read_repository', 'read_commit',
             'read_merge_request', 'create_merge_request', 'update_merge_request',
             'read_work_item', 'create_work_item',
@@ -23,7 +23,8 @@
             // retry a job (run_job, e.g. the e2e job: random fails, the repeated runs of new e2e tests) or a whole
             // pipeline (update_pipeline, also cancel) of the same code
             'run_job', 'update_pipeline',
-            // devctl gitlab_upload: images (e.g. screenshots) for MR descriptions and notes
+            // devctl gitlab_upload: images (e.g. screenshots) for MR descriptions and notes; devctl gitlab_attachment,
+            // gitlab-mcp download_attachment: attachments of issues / MRs / notes
             'create_markdown_upload', 'read_markdown_upload'],
         // git over https: devctl tools fetch and push (download_code: clone / fetch / git archive)
         GITLAB_GIT_TOKEN: ['read_project', 'read_code', 'download_code', 'read_repository', 'push_code', 'read_merge_request'],
