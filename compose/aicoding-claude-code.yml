@@ -84,7 +84,7 @@ services:
       # never put reports anywhere else in tine-dev (public repo)
       - ./data/advisories:/workspace/advisories:ro
       # files of the devctl tools gitlab_artifact (job artifacts, e.g. screenshots) / gitlab_attachment (attachments of
-      # issues / MRs, e.g. docx, ics) / gitlab_upload (images for MRs)
+      # issues / MRs, e.g. docx, ics) / gitlab_upload (files for issues / MRs)
       - ./data/gitlab-files:/workspace/gitlab-files
     networks:
       - internal_network

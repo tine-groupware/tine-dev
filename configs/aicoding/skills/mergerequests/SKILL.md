@@ -8,7 +8,7 @@ description: >-
 license: AGPL-3.0
 metadata:
   author: Cornelius Weiss with Claude Code
-  version: "1.5"
+  version: "1.6"
 ---
 
 # Merge requests
@@ -29,7 +29,7 @@ In the tine-dev AI coding setup the client has no docker access and no git crede
 * **devctl**: `fetch`, `push`, `change_branch`, `tine_console`, `exec` (web, e2etests), `up`, `restart_webpack`,
   `ps`, `logs`, `data_list` (datasets; `data_use`, `data_drop`, `cleanup` only when the user asks, see skill `coding`),
   `gitlab_artifact` (a file of job artifacts, e.g. a screenshot), `gitlab_attachment` (an attachment of an issue / MR,
-  e.g. a docx), `gitlab_upload` (an image for an MR description).
+  e.g. a docx), `gitlab_upload` (a file - image, pdf, log, ... - for an MR description / note or an issue).
 
 ### Missing or insufficient gitlab tokens
 

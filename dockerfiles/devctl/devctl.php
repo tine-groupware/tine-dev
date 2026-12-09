@@ -228,9 +228,11 @@ function tools(): array
         ],
         [
             'name' => 'gitlab_upload',
-            'description' => 'Upload an image (png, jpeg, gif, webp, max 10 MB) from /workspace/gitlab-files to a gitlab'
-                . ' project (e.g. a screenshot of a fix) and get its markdown, e.g. for the description or a note of a'
-                . ' merge request (gitlab-mcp). Write the file there first, e.g. page.screenshot() of an e2e script.',
+            'description' => 'Upload a file (any type, e.g. a screenshot, a pdf, a docx, a log, a zip; max '
+                . (GITLAB_FILES_MAX >> 20) . ' MB) from /workspace/gitlab-files to a gitlab project and get its'
+                . ' markdown (images are shown inline, other files as a link), e.g. for a note of a task issue or'
+                . ' the description / a note of a merge request (gitlab-mcp). Write the file there first, e.g.'
+                . ' page.screenshot() of an e2e script.',
             'inputSchema' => [
                 'type' => 'object',
                 'properties' => [
@@ -247,8 +249,6 @@ function tools(): array
 // /workspace/gitlab-files in the clients
 const GITLAB_FILES = '/gitlab-files';
 const GITLAB_FILES_MAX = 20 << 20;
-const GITLAB_UPLOAD_MAX = 10 << 20;
-const GITLAB_UPLOAD_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp'];
 
 class ToolError extends Exception
 {
@@ -570,19 +570,32 @@ function gitlabUpload(string $project, string $file): string
         throw new ToolError('file must be the name of a file in /workspace/gitlab-files');
     }
     $path = GITLAB_FILES . "/$file";
+    $notAFile = new ToolError("$file is no file in /workspace/gitlab-files");
+    // The clients can write the dir: only a regular file directly in it - no symlink, it could point to secrets of
+    // devctl (e.g. /proc/self/environ with the tokens). Any type of file: since the content isn't checked anymore,
+    // the opened file has to be the checked one (same inode) - a symlink swapped in after lstat() is refused.
     clearstatcache();
-    // the clients can write the dir: no symlinks (they could point to secrets of devctl), only images
-    if (is_link($path) || !is_file($path) || dirname((string)realpath($path)) !== realpath(GITLAB_FILES)) {
-        throw new ToolError("$file is no file in /workspace/gitlab-files");
+    $stat = @lstat($path);
+    if ($stat === false || ($stat['mode'] & 0170000) !== 0100000) {
+        throw $notAFile;
     }
-    if (filesize($path) > GITLAB_UPLOAD_MAX) {
-        throw new ToolError('larger than ' . (GITLAB_UPLOAD_MAX >> 20) . ' MB');
+    if ($stat['size'] > GITLAB_FILES_MAX) {
+        throw new ToolError('larger than ' . (GITLAB_FILES_MAX >> 20) . ' MB');
     }
-    $data = (string)file_get_contents($path, false, null, 0, GITLAB_UPLOAD_MAX + 1);
-    $type = (new finfo(FILEINFO_MIME_TYPE))->buffer($data);
-    if (!in_array($type, GITLAB_UPLOAD_TYPES, true) || strlen($data) > GITLAB_UPLOAD_MAX) {
-        throw new ToolError("$file is no image (" . $type . '), allowed: ' . implode(', ', GITLAB_UPLOAD_TYPES));
+    $handle = @fopen($path, 'rb');
+    $opened = $handle === false ? false : fstat($handle);
+    if ($opened === false || $opened['dev'] !== $stat['dev'] || $opened['ino'] !== $stat['ino']) {
+        if ($handle !== false) {
+            fclose($handle);
+        }
+        throw $notAFile;
     }
+    $data = (string)stream_get_contents($handle, GITLAB_FILES_MAX + 1);
+    fclose($handle);
+    if (strlen($data) > GITLAB_FILES_MAX) {
+        throw new ToolError('larger than ' . (GITLAB_FILES_MAX >> 20) . ' MB');
+    }
+    $type = (new finfo(FILEINFO_MIME_TYPE))->buffer($data) ?: 'application/octet-stream';
     $boundary = 'devctl' . bin2hex(random_bytes(12));
     $body = "--$boundary\r\nContent-Disposition: form-data; name=\"file\"; filename=\"$file\"\r\n"
         . "Content-Type: $type\r\n\r\n$data\r\n--$boundary--\r\n";

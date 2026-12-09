@@ -23,8 +23,8 @@
             // retry a job (run_job, e.g. the e2e job: random fails, the repeated runs of new e2e tests) or a whole
             // pipeline (update_pipeline, also cancel) of the same code
             'run_job', 'update_pipeline',
-            // devctl gitlab_upload: images (e.g. screenshots) for MR descriptions and notes; devctl gitlab_attachment,
-            // gitlab-mcp download_attachment: attachments of issues / MRs / notes
+            // devctl gitlab_upload: files (e.g. screenshots, pdf) for MR descriptions and notes of issues / MRs;
+            // devctl gitlab_attachment, gitlab-mcp download_attachment: attachments of issues / MRs / notes
             'create_markdown_upload', 'read_markdown_upload'],
         // git over https: devctl tools fetch and push (download_code: clone / fetch / git archive)
         GITLAB_GIT_TOKEN: ['read_project', 'read_code', 'download_code', 'read_repository', 'push_code', 'read_merge_request'],
