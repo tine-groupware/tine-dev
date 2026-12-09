@@ -206,8 +206,8 @@ the user handled them so far:
   e2e tests in gitlab run with it.
 * composer in `tine20` and npm in `tine20/Tinebase/js`: **not merged on GitHub** - update them in gitlab (one MR
   for several packages, target like a bug fix / security fix: skill `contributing`; the LTS branch may have other
-  major versions of a package), then close the PRs with a short comment (Dependabot also closes a PR itself once
-  `main` has the version).
+  major versions of a package; commit message with `execute composer:`, skill `coding`), then close the PRs with a
+  short comment (Dependabot also closes a PR itself once `main` has the version - after the merge job, check it).
 
 The user decides. The CLA check stays pending on Dependabot PRs - ignore it.
 
