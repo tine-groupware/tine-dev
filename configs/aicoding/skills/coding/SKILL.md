@@ -8,7 +8,7 @@ description: >-
 license: AGPL-3.0
 metadata:
   author: Cornelius Weiss with Claude Code
-  version: "1.3"
+  version: "1.4"
 ---
 
 # Coding in the tine-dev AI coding setup
@@ -87,7 +87,8 @@ the checked out branch: if it doesn't have them yet, read them from the newest b
 
 1. Determine the target branch (skill `contributing`), switch to it (above).
 2. Create an own branch on top of it: `git checkout --no-track -b pu/<you>/<topic> <target branch>`.
-3. Reproduce, find the cause, fix, verify - see the sections below.
+3. Reproduce, find the cause, fix, verify - see the sections below. A new library (composer, npm, ...): only with a
+   permissive license or LGPL, see "New libraries" below.
 4. Tests: PHPUnit via `tine_console` `test`, e2e via `exec` in `e2etests` (skills `phpunit`, `e2etests` of the tine
    repo) - targeted, see skill `contributing`, "Which tests to run".
 5. Commit - only when the user asks for it. The client has no git identity and `.git/config` is read-only: pass the
@@ -104,6 +105,56 @@ the checked out branch: if it doesn't have them yet, read them from the newest b
    line in `compose/aicoding-claude-code.yml`): never commit that line.
 6. Push: devctl `push` (only own branches `pu/<you>/...`). Merge request: skill `mergerequests`. Authentication
    errors of `fetch` / `push` or gitlab-mcp: skill `mergerequests`, "Missing or insufficient gitlab tokens".
+
+## New libraries (composer, npm, ...)
+
+Every new dependency - and every package it pulls in - needs a permissive license (or LGPL). This also applies to a
+library copied into the repo (e.g. `tine20/library`) and to a major update that changes the license.
+
+* **Allowed:** MIT, BSD (2-/3-clause), Apache-2.0, ISC, 0BSD, Zlib, Unlicense, CC0 and similar, and LGPL (any
+  version). A choice of licenses (`MIT OR GPL-3.0`) is fine if one of them is allowed.
+* **Not allowed:** strong copyleft (GPL, AGPL - any version, also "or later"), commercial / proprietary licenses,
+  and licenses that restrict the use (non-commercial, BUSL, SSPL, Elastic, Commons Clause).
+* **Anything else** (MPL, EPL, a custom license, no license at all): ask the user before adding it.
+
+Check before adding, and the packages it pulls in after adding:
+
+* composer (`exec` in web, workdir `/usr/share/tine20`): `composer show --all <vendor/package>` (line `license`),
+  after adding `composer licenses` for the packages that are new in `git diff composer.lock`.
+* npm (in the client, `tine20/Tinebase/js`): `npm view <package> license dependencies`, after installing the
+  package and its dependencies from `node_modules`:
+  ```bash
+  node -e 'const fs = require("fs"), path = require("path"), seen = new Set();
+    const find = (n, dir) => { for (let d = dir; ; d = path.dirname(d)) { const f = path.join(d, "node_modules", n, "package.json");
+      if (fs.existsSync(f)) return f; if (d === path.dirname(d)) return null; } };
+    const walk = (n, dir) => { const f = find(n, dir); if (!f || seen.has(f)) return; seen.add(f); const p = JSON.parse(fs.readFileSync(f));
+      console.log(n + "@" + p.version, p.license || JSON.stringify(p.licenses) || "NONE");
+      Object.keys(p.dependencies || {}).forEach(d => walk(d, path.dirname(f))); };
+    process.argv.slice(1).forEach(n => walk(n, process.cwd()));' <package>
+  ```
+
+Name the new packages and their licenses in the merge request description.
+
+**composer: `execute composer:` in the commit message.** The CI merges each major branch into the next one
+(`merge_helper.sh MergeUpwards`). `composer.json` is merged, `composer.lock` is not: on a conflict there
+`scripts/git/repairMerge.php` takes the lock file of the target branch and runs the composer commands of the commit
+messages since the last merge. So every commit that changes `composer.lock` (new library, update, removal) needs:
+
+```
+feature(Filemanager): add zip export
+
+execute composer:
+composer update maennchen/zipstream-php
+```
+
+* `composer update`, not `composer require`: `composer.json` comes with the merge, only the lock file is built again
+  (a `require` in the message had to be fixed with an `update` right away: 3fe3dd4e8aa, a59ac5645e6). In the own
+  branch `composer require` is fine - only the message needs `update`.
+* Name every package whose entry in `composer.lock` changed (`git diff composer.lock`): the new one and those
+  updated with it - not only the one in `composer.json`.
+* Only package names: the script drops options (`-W`, ...) of `composer update` and adds the platform options itself.
+* `execute composer:` at the start of a line, the `composer ...` line(s) directly below it: an empty line or other
+  text ends the block.
 
 ## Reproduce a bug
 
