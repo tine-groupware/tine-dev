@@ -4,11 +4,11 @@ description: >-
   Create merge requests (assigned to the user), review merge requests, work on them (fixes, follow-ups) and answer
   review threads in the tine-dev AI coding setup (gitlab-mcp + devctl). Use when the user mentions a merge request /
   MR (e.g. "MR 9568", "!9568"), asks to create / open an MR, for a review, review comments, or code changes / tests
-  on the code of a merge request.
+  on the code of a merge request. Also for a failed upward merge (CI job "merge", "fix the merge of job ...").
 license: AGPL-3.0
 metadata:
   author: Cornelius Weiss with Claude Code
-  version: "1.3"
+  version: "1.4"
 ---
 
 # Merge requests
@@ -140,6 +140,52 @@ With the tools here:
    all failed jobs of a pipeline. Both run the same code again - after a new commit or a rebase the push starts a new
    pipeline anyway. A 403 `[Job: Run]` / `[Pipeline: Update]`: the token is older than these permissions of the token
    script (see "Missing or insufficient gitlab tokens").
+
+## Failed upward merge (CI job "merge")
+
+The job `merge` (stage `merge1`, pipelines of the major branches) merges each major branch into the next one
+(`merge_merge_upwards`: LTS → BE → (beta →) `main`, `ci/gitlab-ci/merge_jobs.yml`) and fails on a conflict. "Fix
+the merge, I push": the client builds the merge commit, the user pushes it (devctl pushes only `pu/<you>/...`).
+Never check out a major branch for it - the checkout of the user stays as it is.
+
+1. **Which merge:** `get_pipeline_job_output` with `pattern: "\*\*\* merge|CONFLICT|failed!"`, `regex: true`:
+   the step (`*** merge 2026.11 -> main`) and the conflicting files. devctl `fetch`, then check that it is still
+   open: `git merge-base --is-ancestor origin/<from> origin/<to>` (a later job or push may have done it). Several
+   failed merge jobs are mostly the same step: resolve it once, against the current heads.
+2. **Merge in memory**, from the root of the checkout, with the drivers of the CI (setup.xml isn't in the local
+   config):
+   `git -c merge.setupxml.driver='./scripts/git/merge-setupxml-files %A %O %B' merge-tree --write-tree --name-only
+   origin/<to> origin/<from>` - the tree id (with conflict markers) and the conflicting files.
+3. **Code:** resolve a copy (`git show <tree>:<path>`), keep what both sides wanted - check renamed / removed
+   symbols in the merged tree (`git grep <pattern> <tree>`), `node --check` / `php -l`.
+4. **`.po` / `.pot` - never as text:** the branches sort the messages differently, a text merge duplicates msgids.
+   The CI uses `scripts/git/merge-po-files` (gettext); the client has no gettext, so locally every po file changed on
+   both sides "conflicts". Run the driver in the web container - gettext comes from the same Dockerfile
+   (`ci/dockerimage/Dockerfile`, stage `base`) as the image of the merge job:
+   * `git show` the merge base, `origin/<to>` and `origin/<from>` version of each file into
+     `tine20/.pomerge-tmp/<name>.base|.local|.remote` (web sees `tine20/` read-only at `/usr/share/tine20`)
+   * `exec` in web: copy them to `/tmp/pom`, per file `cp X.local X.out && sh
+     /usr/share/scripts/git/merge-po-files X.out X.base X.remote` - without `LC_ALL`, like the CI - and copy the
+     `.out` files to `/var/log/tine20/pomerge/` (= `/workspace/logs/pomerge/`, read-only in the client)
+   * exit 1: messages with `#-#-#` markers (msgcat) - resolve them by hand
+   * check: no duplicate msgids, nothing lost that the merged code uses (`git grep -F '<msgid>' <tree>`)
+   * remove `tine20/.pomerge-tmp`, `/tmp/pom` and `/var/log/tine20/pomerge` afterwards
+5. **`composer.lock`** is not merged (`-merge`): on a conflict the CI rebuilds it with `scripts/git/repairMerge.php`
+   (see skill `coding`, "execute composer:"). Among other conflicts: tell the user.
+6. **Commit without checkout** (temporary index; mode from `git ls-tree origin/<to> <path>`):
+   ```sh
+   export GIT_INDEX_FILE=<scratchpad>/merge-index
+   git read-tree <tree>
+   git update-index --cacheinfo <mode>,$(git hash-object -w <resolved file>),<path>   # each resolved file
+   tree=$(git write-tree); unset GIT_INDEX_FILE
+   git commit-tree $tree -p origin/<to> -p origin/<from> -F <message>
+   ```
+   Message like the CI's (`Merge branch '2025.11' into 2026.11`, into `main`: `Merge branch '2026.11'`), plus the
+   conflicts and how they were resolved; git identity of the user. Check: no markers
+   (`git diff origin/<to> <commit> | grep '^+\(<<<<<<<\|>>>>>>>\)\|#-#-#'`), both heads are ancestors. Then
+   `git update-ref refs/heads/<to> <commit> <old>` if the local `<to>` is an ancestor of `origin/<to>`.
+7. **Hand over:** the commit and the conflicts; the user runs `git push origin <to>`, the next merge job continues
+   with the next step.
 
 ## Reviews
 
