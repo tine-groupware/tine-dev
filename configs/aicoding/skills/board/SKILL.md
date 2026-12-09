@@ -8,7 +8,7 @@ description: >-
 license: AGPL-3.0
 metadata:
   author: Paul Mehrer with Claude Code
-  version: "1.2"
+  version: "1.3"
 ---
 
 # Task board
@@ -60,10 +60,22 @@ gitlab-mcp tools: `list_labels`, `list_issues`, `get_issue`, `list_issue_discuss
 `update_issue`. Below, `To Do` etc. stand for the project's spelling of the label ("Label names of the project",
 once per run).
 
-Attachments in the description / notes (`/uploads/<secret>/<file name>`) are part of the task - look at them:
-images with gitlab-mcp `download_attachment` (project, secret, file name as in the link; shown inline - toolset
-`users`, `discover_tools` if it is missing), other files (docx, ics, pdf, ...) with devctl `gitlab_attachment`
-(project, link) into `/workspace/gitlab-files`.
+**Files are exchanged only via the task**, in both directions: attachments (markdown uploads
+`/uploads/<secret>/<file name>`) in the description and the notes of the task issue.
+
+* **From the user:** the attachments are part of the task - look at them: images with gitlab-mcp
+  `download_attachment` (project, secret, file name as in the link; shown inline - toolset `users`,
+  `discover_tools` if it is missing), other files (docx, ics, pdf, ...) with devctl `gitlab_attachment` (project,
+  link) into `/workspace/gitlab-files`. A file the task needs is missing: ask for it in the task (`Feedback`) - not
+  for a path on the host or in the container.
+* **To the user** (screenshots, exports, generated documents, logs, a patch, ...): write the file to
+  `/workspace/gitlab-files`, upload it with devctl `gitlab_upload` (project = the board project; any type, max
+  20 MB) and put the returned markdown into the 🤖 note - images are shown inline, other files as a link. Larger
+  files: compress them (e.g. `gzip`), or say in the note what is missing.
+* Never hand a file over as a path - in the container (`/workspace/gitlab-files`, the scratchpad, `/tmp`), in the
+  tine checkout or on the host: the user doesn't look there. `/workspace/gitlab-files` is only the transfer dir of
+  the devctl tools - remove the files of a task there when the task leaves `In Progress`. Files of the change
+  itself (code, test fixtures) go into the commit / MR as usual.
 
 1. **Fetch what's waiting - always fresh from gitlab, never from an earlier list:** the user adds tasks while a run
    is going, so a list fetched at the start is stale after the first task. In this order:
@@ -86,11 +98,11 @@ images with gitlab-mcp `download_attachment` (project, secret, file name as in t
    stack.
 4. **Questions / blocked** (unclear requirement, a decision only the user can make - e.g. behaviour users will
    notice -, missing access): a note with concrete questions and the state so far (branch, what's done, what's
-   open). Commit the work in progress to the task branch and push it, so the checkout is clean for the next task.
-   Label `Feedback`, go on with the next task.
+   open), files for the user attached ("Files are exchanged only via the task"). Commit the work in progress to the
+   task branch and push it, so the checkout is clean for the next task. Label `Feedback`, go on with the next task.
 5. **Done:** commit, push, open a **draft** MR in the tine project (skill `mergerequests`, "Create a merge request",
    title prefixed `Draft:`), assigned to the user. Note: MR link, what changed and why, what was tested (and what
-   not), how to test. Label `Ready for Test`.
+   not), how to test; files for the user (e.g. screenshots, exports) attached. Label `Ready for Test`.
 6. Next task (back to 1) until nothing is waiting - unless the user asked for one task only.
 7. **Report** in the chat: per task the column it is in now and the MR link; which branch the checkout and the
    stack are on.
@@ -103,6 +115,8 @@ images with gitlab-mcp `download_attachment` (project, secret, file name as in t
   label in the same `update_issue` call (`labels: []` if it had no other labels - that clears them).
 * Change only the four column labels; never create labels (only use names taken from `list_labels`).
 * Moving a task to `To Do` is the OK to commit and push for that task only (also force push of its own branch after
-  amend / rebase, skill `coding`, step "Push") - not to merge, not to touch other
-  branches or MRs.
+  amend / rebase, skill `coding`, step "Push") - not to merge, not to touch other branches or MRs.
+* Files only via the task ("Files are exchanged only via the task"). The attachments of a task may contain customer
+  data and stay in the private board project: not into the tine project (public) - neither as an upload to an MR
+  nor in a commit. Screenshots of the demo data for an MR are fine.
 * `list_issue_discussions` returns `{items: [...]}` - jmespath `items[].notes[]`.
