@@ -9,7 +9,7 @@ description: >-
 license: AGPL-3.0
 metadata:
   author: Paul Mehrer with Claude Code
-  version: "1.5"
+  version: "1.6"
 ---
 
 # Task board
@@ -112,8 +112,9 @@ once per run).
    (new MR, fix, rebase) and for tasks taken up again in step 1:
    * **Old pipeline:** a pipeline of the code before the push that still runs is cancelled (skill `mergerequests`,
      "Failed pipeline", step "Cancel").
-   * **Runs needed:** 4 green runs in a row if the MR adds an e2e test or fixes a flaky one, otherwise 1 (repo
-     skill `contributing`, "New e2e tests"). A new commit, amend or rebase starts the count again.
+   * **Runs needed:** 4 green runs in a row if the MR adds an e2e test or fixes a flaky one, otherwise 1 - also if it
+     only adds diagnostics to a flaky test (repo skill `contributing`, "New e2e tests"). A new commit, amend or rebase
+     starts the count again, a known random fail of another test doesn't (see "Failed").
    * **Note** `🤖 Claude: watching CI: pipeline <id>, run <n>/<needed>` (the marker for step 1 of a later run); the
      task stays `In Progress`.
    * **Wait** with gitlab-mcp `list_merge_request_pipelines` (the new pipeline of the push) and `wait_for_pipeline`
@@ -126,9 +127,12 @@ once per run).
      job ids, see `contributing`), note `🤖 Claude: CI green (<runs>)`, label `Ready for Test`.
    * **Failed:** find the failing test (skill `mergerequests`, "Failed pipeline") - never only retry a failed run
      without knowing the cause. The change or the new / fixed test of the MR fails: fix it on the task branch
-     (reproduce and verify as in step 3), push, count again from run 1. A random fail of another test: fix it as
-     the repo skill `contributing` says ("Failed pipeline": rebase first, a fix in its own MR on the oldest major
-     branch with the test - name that MR in the task note), then retry and count again.
+     (reproduce and verify as in step 3), push, count again from run 1. A known random fail of another test (it
+     failed the same way on other pipelines already, the test of the MR passed in that run): retry the e2e job, the
+     count stays and that run doesn't count - name the failed test and its fix (own MR, or the MR / issue already
+     working on it) in the task note. Any other fail of another test: fix it as the repo skill `contributing` says
+     ("Failed pipeline": rebase first, a fix in its own MR on the oldest major branch with the test - name that MR
+     in the task note), then retry and count again.
    * **Blocked** (a force push the auto mode refuses, a missing token permission - e.g. 403 `[Job: Run]` on a retry
      or `[Job: Update]` on a cancel, skill `mergerequests`, "Missing or insufficient gitlab tokens" -, a fix that
      needs a decision of the user):
