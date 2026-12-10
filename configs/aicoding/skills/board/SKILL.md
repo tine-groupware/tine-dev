@@ -2,19 +2,21 @@
 name: board
 description: >-
   Work the user's task board in gitlab (a kanban board whose columns are labels) in the tine-dev AI coding setup:
-  pick up tasks from "To Do", work on them and move them to "In Progress", "Feedback" (questions to the user) or
-  "Ready for Test" (draft MR). Use when the user says "work the board" / "check the board", mentions the task board
-  or one of its task issues, or wants to set up such a board.
+  pick up tasks from "To Do", work on them and move them to "In Progress" (also while Claude watches the pipeline
+  of their merge request), "Feedback" (questions to the user) or "Ready for Test" (draft MR, pipeline green). Use
+  when the user says "work the board" / "check the board", mentions the task board or one of its task issues, or
+  wants to set up such a board.
 license: AGPL-3.0
 metadata:
   author: Paul Mehrer with Claude Code
-  version: "1.3"
+  version: "1.4"
 ---
 
 # Task board
 
 The user queues tasks as issues in an own gitlab project; the columns of its issue board are labels. Claude works
-the board only when asked ("work the board") - no polling.
+the board only when asked ("work the board") - no polling between runs. Within a run Claude watches the pipelines
+of its tasks until they are green (step 6, "Watch the CI").
 
 ## The board
 
@@ -25,9 +27,9 @@ the board only when asked ("work the board") - no polling.
   | Label | Meaning |
   |---|---|
   | `To Do` | queued; moving a task here is the user's OK to commit, push (also force push) and open a draft MR for it |
-  | `In Progress` | Claude works on it |
+  | `In Progress` | Claude works on it, or watches the pipeline of its MR until it is green ("watching CI") |
   | `Feedback` | Claude asked questions in the issue and waits for the answer |
-  | `Ready for Test` | draft MR is open, the user tests |
+  | `Ready for Test` | draft MR open, its pipeline passed (4× in a row for new / fixed e2e tests), the user tests |
 
   Done = closed issue - the user closes it after testing. A closed issue has none of the four column labels:
   closing = `update_issue` with `state_event: close` and `labels` = its labels without the four columns (one call).
@@ -81,12 +83,14 @@ once per run).
    is going, so a list fetched at the start is stale after the first task. In this order:
    * `Feedback` issues with an answer: an unmarked, non-system note newer than the last 🤖 note. The user answers
      in the issue and doesn't have to move it back.
+   * `In Progress` issues whose last 🤖 note is a "watching CI" note of an earlier run (the session ended while
+     the pipeline ran): watch them again (step 6) - starting the wait is quick, then go on here.
    * `To Do` issues in board order: `list_issues` with `labels: ["To Do"]`, `state: opened`,
      `order_by: relative_position`, `sort: asc`, `per_page: 100`. A task that comes back for rework (earlier 🤖
      notes name a branch / MR) continues on that branch and MR.
 
-   Take only the first one, then fetch again for the next (step 6). Nothing waiting **in a fetch made just now**:
-   say so and stop.
+   Take only the first one, then fetch again for the next (step 7). Nothing waiting **in a fetch made just now**
+   and no task waiting for its pipeline (step 6): say so and stop.
 
    Before the first fetch of a run: issues the user closed in gitlab keep their column label - remove it
    (`list_issues` with `state: closed` and each of the four labels, then `update_issue` with `labels` without the
@@ -95,17 +99,41 @@ once per run).
    other than the four columns), here `In Progress`. Note `🤖 Claude: started`.
 3. **Work** per skills `coding` / `mergerequests` and the repo skill `contributing`: target branch, own branch
    `pu/<you>/<topic>`, reproduce, fix, verify, targeted tests. One task at a time - there is one checkout and one
-   stack.
+   stack; only the pipelines of other tasks run alongside (step 6).
 4. **Questions / blocked** (unclear requirement, a decision only the user can make - e.g. behaviour users will
    notice -, missing access): a note with concrete questions and the state so far (branch, what's done, what's
    open), files for the user attached ("Files are exchanged only via the task"). Commit the work in progress to the
    task branch and push it, so the checkout is clean for the next task. Label `Feedback`, go on with the next task.
 5. **Done:** commit, push, open a **draft** MR in the tine project (skill `mergerequests`, "Create a merge request",
    title prefixed `Draft:`), assigned to the user. Note: MR link, what changed and why, what was tested (and what
-   not), how to test; files for the user (e.g. screenshots, exports) attached. Label `Ready for Test`.
-6. Next task (back to 1) until nothing is waiting - unless the user asked for one task only.
-7. **Report** in the chat: per task the column it is in now and the MR link; which branch the checkout and the
-   stack are on.
+   not), how to test; files for the user (e.g. screenshots, exports) attached. The task stays `In Progress` until
+   its pipeline is green (step 6).
+6. **Watch the CI** - a task is done when its pipeline is green, not when its MR is open. After every push of a task
+   (new MR, fix, rebase) and for tasks taken up again in step 1:
+   * **Runs needed:** 4 green runs in a row if the MR adds an e2e test or fixes a flaky one, otherwise 1 (repo
+     skill `contributing`, "New e2e tests"). A new commit, amend or rebase starts the count again.
+   * **Note** `🤖 Claude: watching CI: pipeline <id>, run <n>/<needed>` (the marker for step 1 of a later run); the
+     task stays `In Progress`.
+   * **Wait** with gitlab-mcp `list_merge_request_pipelines` (the new pipeline of the push) and `wait_for_pipeline`
+     (`timeout_seconds: 280` - Claude Code aborts an MCP call that is silent for 300s; it moves to the background
+     after ~2 minutes and notifies when it returns - call it again while the pipeline runs). The pipeline needs
+     neither the checkout nor the stack: meanwhile go on with the next task (back to 1), and come back here when a
+     wait returns.
+   * **Green:** runs still missing - `retry_pipeline_job` of the e2e job (`js-e2e-tests-source`) of that pipeline
+     (same code), then wait again for the pipeline. All runs green: write them into the MR description (pipeline /
+     job ids, see `contributing`), note `🤖 Claude: CI green (<runs>)`, label `Ready for Test`.
+   * **Failed:** find the failing test (skill `mergerequests`, "Failed pipeline") - never only retry a failed run
+     without knowing the cause. The change or the new / fixed test of the MR fails: fix it on the task branch
+     (reproduce and verify as in step 3), push, count again from run 1. A random fail of another test: fix it as
+     the repo skill `contributing` says ("Failed pipeline": rebase first, a fix in its own MR on the oldest major
+     branch with the test - name that MR in the task note), then retry and count again.
+   * **Blocked** (a force push the auto mode refuses, a missing token permission - e.g. 403 `[Job: Run]` on a retry,
+     skill `mergerequests`, "Missing or insufficient gitlab tokens" -, a fix that needs a decision of the user):
+     note with the runs so far, what fails and what is needed; label `Feedback`.
+7. Next task (back to 1) until nothing is waiting and no task waits for its pipeline - unless the user asked for one
+   task only. Waiting for the last pipelines is part of the run: don't stop while one runs.
+8. **Report** in the chat: per task the column it is in now, the MR link and its runs (e.g. "3/4 green"); which
+   branch the checkout and the stack are on.
 
 ## Rules
 
@@ -115,7 +143,8 @@ once per run).
   label in the same `update_issue` call (`labels: []` if it had no other labels - that clears them).
 * Change only the four column labels; never create labels (only use names taken from `list_labels`).
 * Moving a task to `To Do` is the OK to commit and push for that task only (also force push of its own branch after
-  amend / rebase, skill `coding`, step "Push") - not to merge, not to touch other branches or MRs.
+  amend / rebase, skill `coding`, step "Push") - not to merge, not to touch other branches or MRs. Retrying the
+  pipeline jobs of the task's own MRs (step 6) is part of it.
 * Files only via the task ("Files are exchanged only via the task"). The attachments of a task may contain customer
   data and stay in the private board project: not into the tine project (public) - neither as an upload to an MR
   nor in a commit. Screenshots of the demo data for an MR are fine.
