@@ -21,8 +21,9 @@
             'update_work_item', 'read_label', // task board (skill board): move issues between label columns
             'read_pipeline', 'read_job', 'read_job_artifact',
             // retry a job (run_job, e.g. the e2e job: random fails, the repeated runs of new e2e tests) or a whole
-            // pipeline (update_pipeline, also cancel) of the same code
-            'run_job', 'update_pipeline',
+            // pipeline (update_pipeline, also cancel) of the same code; cancel a single job of outdated code
+            // (update_job, only POST /jobs/:id/cancel - e.g. still running after a new push of the MR)
+            'run_job', 'update_pipeline', 'update_job',
             // devctl gitlab_upload: files (e.g. screenshots, pdf) for MR descriptions and notes of issues / MRs;
             // devctl gitlab_attachment, gitlab-mcp download_attachment: attachments of issues / MRs / notes
             'create_markdown_upload', 'read_markdown_upload'],

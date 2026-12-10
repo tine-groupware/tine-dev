@@ -9,7 +9,7 @@ description: >-
 license: AGPL-3.0
 metadata:
   author: Paul Mehrer with Claude Code
-  version: "1.4"
+  version: "1.5"
 ---
 
 # Task board
@@ -110,6 +110,8 @@ once per run).
    its pipeline is green (step 6).
 6. **Watch the CI** - a task is done when its pipeline is green, not when its MR is open. After every push of a task
    (new MR, fix, rebase) and for tasks taken up again in step 1:
+   * **Old pipeline:** a pipeline of the code before the push that still runs is cancelled (skill `mergerequests`,
+     "Failed pipeline", step "Cancel").
    * **Runs needed:** 4 green runs in a row if the MR adds an e2e test or fixes a flaky one, otherwise 1 (repo
      skill `contributing`, "New e2e tests"). A new commit, amend or rebase starts the count again.
    * **Note** `🤖 Claude: watching CI: pipeline <id>, run <n>/<needed>` (the marker for step 1 of a later run); the
@@ -127,8 +129,9 @@ once per run).
      (reproduce and verify as in step 3), push, count again from run 1. A random fail of another test: fix it as
      the repo skill `contributing` says ("Failed pipeline": rebase first, a fix in its own MR on the oldest major
      branch with the test - name that MR in the task note), then retry and count again.
-   * **Blocked** (a force push the auto mode refuses, a missing token permission - e.g. 403 `[Job: Run]` on a retry,
-     skill `mergerequests`, "Missing or insufficient gitlab tokens" -, a fix that needs a decision of the user):
+   * **Blocked** (a force push the auto mode refuses, a missing token permission - e.g. 403 `[Job: Run]` on a retry
+     or `[Job: Update]` on a cancel, skill `mergerequests`, "Missing or insufficient gitlab tokens" -, a fix that
+     needs a decision of the user):
      note with the runs so far, what fails and what is needed; label `Feedback`.
 7. Next task (back to 1) until nothing is waiting and no task waits for its pipeline - unless the user asked for one
    task only. Waiting for the last pipelines is part of the run: don't stop while one runs.

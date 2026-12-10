@@ -8,7 +8,7 @@ description: >-
 license: AGPL-3.0
 metadata:
   author: Cornelius Weiss with Claude Code
-  version: "1.6"
+  version: "1.7"
 ---
 
 # Merge requests
@@ -141,6 +141,12 @@ With the tools here:
    all failed jobs of a pipeline. Both run the same code again - after a new commit or a rebase the push starts a new
    pipeline anyway. A 403 `[Job: Run]` / `[Pipeline: Update]`: the token is older than these permissions of the token
    script (see "Missing or insufficient gitlab tokens").
+6. **Cancel** - only pipelines and jobs of own MRs whose code is outdated (a new push started a new pipeline of the
+   MR): `cancel_pipeline` for the old pipeline, `cancel_pipeline_job` for a single job of it that still runs.
+   GitLab cancels the old pipeline on its own if its running jobs are `interruptible` - check its status first.
+   Never pipelines or jobs of major branches, tags, schedules or MRs of others, never merge, release, build or deploy
+   jobs, never the pipeline of the current code (a flaky run is fixed, not cancelled). A 403 `[Job: Update]`: the
+   token is older than this permission (see "Missing or insufficient gitlab tokens").
 
 ## Failed upward merge (CI job "merge")
 
