@@ -9,14 +9,14 @@ description: >-
 license: AGPL-3.0
 metadata:
   author: Paul Mehrer with Claude Code
-  version: "1.6"
+  version: "1.7"
 ---
 
 # Task board
 
 The user queues tasks as issues in an own gitlab project; the columns of its issue board are labels. Claude works
 the board only when asked ("work the board") - no polling between runs. Within a run Claude watches the pipelines
-of its tasks until they are green (step 6, "Watch the CI").
+of its tasks until they are green (step 7, "Watch the CI").
 
 ## The board
 
@@ -84,31 +84,48 @@ once per run).
    * `Feedback` issues with an answer: an unmarked, non-system note newer than the last 🤖 note. The user answers
      in the issue and doesn't have to move it back.
    * `In Progress` issues whose last 🤖 note is a "watching CI" note of an earlier run (the session ended while
-     the pipeline ran): watch them again (step 6) - starting the wait is quick, then go on here.
+     the pipeline ran): watch them again (step 7) - starting the wait is quick, then go on here.
    * `To Do` issues in board order: `list_issues` with `labels: ["To Do"]`, `state: opened`,
      `order_by: relative_position`, `sort: asc`, `per_page: 100`. A task that comes back for rework (earlier 🤖
      notes name a branch / MR) continues on that branch and MR.
 
-   Take only the first one, then fetch again for the next (step 7). Nothing waiting **in a fetch made just now**
-   and no task waiting for its pipeline (step 6): say so and stop.
+   Take only the first one, then fetch again for the next (step 8). Nothing waiting **in a fetch made just now**
+   and no task waiting for its pipeline (step 7): say so and stop.
 
    Before the first fetch of a run: issues the user closed in gitlab keep their column label - remove it
    (`list_issues` with `state: closed` and each of the four labels, then `update_issue` with `labels` without the
    four columns).
 2. **Pick up** one task: `update_issue` with `labels` = the complete new list (it replaces the labels; keep labels
    other than the four columns), here `In Progress`. Note `🤖 Claude: started`.
-3. **Work** per skills `coding` / `mergerequests` and the repo skill `contributing`: target branch, own branch
-   `pu/<you>/<topic>`, reproduce, fix, verify, targeted tests. One task at a time - there is one checkout and one
-   stack; only the pipelines of other tasks run alongside (step 6).
-4. **Questions / blocked** (unclear requirement, a decision only the user can make - e.g. behaviour users will
+3. **Start on the remote heads - before any work on the task** (a new task, a rework, a fix after a failed pipeline
+   in step 7, also if fetched earlier in the run): the user and others push while a run is going (the major branches
+   move on, task branches get force pushes).
+   * devctl `fetch` without `branch` (the whole remote), so every `origin/*` is current.
+   * Base everything on `origin/<branch>`, never on a local copy: new task branches, rebases, cherry-picks, test
+     branches.
+   * New task branch: `git checkout --no-track -b pu/<you>/<topic> origin/<target branch>`.
+   * Existing task branch (rework, fix): `git rebase --fork-point origin/<task branch>` - like `git pull --rebase`:
+     takes over what was pushed meanwhile (also a force push) and keeps only local commits that were never pushed.
+     Then `git rebase origin/<target branch>` and resolve the conflicts, so the MR is mergeable and its pipeline tests
+     the current target branch. For own task branches (`pu/<you>/...`) this replaces "stop and ask on divergence" of
+     skill `coding`; unclear conflicts: ask (step 5).
+   * After a rebase: apply it to the stack (`change_branch`, `tine_console update` - keeps the data), push with
+     `force: true` (with lease), then watch its pipeline (step 7).
+   * Name the base in the task note (`origin/<target branch>` and its commit), so a stale base shows.
+
+   Only then start working.
+4. **Work** per skills `coding` / `mergerequests` and the repo skill `contributing`: target branch, own branch
+   `pu/<you>/<topic>` (step 3), reproduce, fix, verify, targeted tests. One task at a time - there is one checkout
+   and one stack; only the pipelines of other tasks run alongside (step 7).
+5. **Questions / blocked** (unclear requirement, a decision only the user can make - e.g. behaviour users will
    notice -, missing access): a note with concrete questions and the state so far (branch, what's done, what's
    open), files for the user attached ("Files are exchanged only via the task"). Commit the work in progress to the
    task branch and push it, so the checkout is clean for the next task. Label `Feedback`, go on with the next task.
-5. **Done:** commit, push, open a **draft** MR in the tine project (skill `mergerequests`, "Create a merge request",
+6. **Done:** commit, push, open a **draft** MR in the tine project (skill `mergerequests`, "Create a merge request",
    title prefixed `Draft:`), assigned to the user. Note: MR link, what changed and why, what was tested (and what
    not), how to test; files for the user (e.g. screenshots, exports) attached. The task stays `In Progress` until
-   its pipeline is green (step 6).
-6. **Watch the CI** - a task is done when its pipeline is green, not when its MR is open. After every push of a task
+   its pipeline is green (step 7).
+7. **Watch the CI** - a task is done when its pipeline is green, not when its MR is open. After every push of a task
    (new MR, fix, rebase) and for tasks taken up again in step 1:
    * **Old pipeline:** a pipeline of the code before the push that still runs is cancelled (skill `mergerequests`,
      "Failed pipeline", step "Cancel").
@@ -127,20 +144,22 @@ once per run).
      job ids, see `contributing`), note `🤖 Claude: CI green (<runs>)`, label `Ready for Test`.
    * **Failed:** find the failing test (skill `mergerequests`, "Failed pipeline") - never only retry a failed run
      without knowing the cause. The change or the new / fixed test of the MR fails: fix it on the task branch
-     (reproduce and verify as in step 3), push, count again from run 1. A known random fail of another test (it
-     failed the same way on other pipelines already, the test of the MR passed in that run): retry the e2e job, the
-     count stays and that run doesn't count - name the failed test and its fix (own MR, or the MR / issue already
-     working on it) in the task note. Any other fail of another test: fix it as the repo skill `contributing` says
-     ("Failed pipeline": rebase first, a fix in its own MR on the oldest major branch with the test - name that MR
-     in the task note), then retry and count again.
+     (start on the remote heads as in step 3, reproduce and verify as in step 4), push, count again from run 1. A
+     known random fail of another test (it failed the same way on other pipelines already, the test of the MR passed
+     in that run): retry the e2e job, the count stays and that run doesn't count - name the failed test and its fix
+     (own MR, or the MR / issue already working on it) in the task note. Any other fail of another test: fix it as
+     the repo skill `contributing` says ("Failed pipeline": rebase first, a fix in its own MR on the oldest major
+     branch with the test - name that MR in the task note), then retry and count again.
    * **Blocked** (a force push the auto mode refuses, a missing token permission - e.g. 403 `[Job: Run]` on a retry
      or `[Job: Update]` on a cancel, skill `mergerequests`, "Missing or insufficient gitlab tokens" -, a fix that
      needs a decision of the user):
      note with the runs so far, what fails and what is needed; label `Feedback`.
-7. Next task (back to 1) until nothing is waiting and no task waits for its pipeline - unless the user asked for one
-   task only. Waiting for the last pipelines is part of the run: don't stop while one runs.
-8. **Report** in the chat: per task the column it is in now, the MR link and its runs (e.g. "3/4 green"); which
-   branch the checkout and the stack are on.
+8. **Next task:** after every task (done, moved to `Feedback`, or waiting for its pipeline) go back to 1 and fetch
+   again - also when the first fetch had only one task. The run ends only when a fetch made after the last task shows
+   nothing waiting and no task waits for its pipeline - unless the user asked for one task only. Waiting for the last
+   pipelines is part of the run: don't stop while one runs.
+9. **Report** in the chat, only after that last empty fetch: per task the column it is in now, the MR link and its
+   runs (e.g. "3/4 green"); which branch the checkout and the stack are on.
 
 ## Rules
 
@@ -151,7 +170,7 @@ once per run).
 * Change only the four column labels; never create labels (only use names taken from `list_labels`).
 * Moving a task to `To Do` is the OK to commit and push for that task only (also force push of its own branch after
   amend / rebase, skill `coding`, step "Push") - not to merge, not to touch other branches or MRs. Retrying the
-  pipeline jobs of the task's own MRs (step 6) is part of it.
+  pipeline jobs of the task's own MRs (step 7) is part of it.
 * Files only via the task ("Files are exchanged only via the task"). The attachments of a task may contain customer
   data and stay in the private board project: not into the tine project (public) - neither as an upload to an MR
   nor in a commit. Screenshots of the demo data for an MR are fine.
