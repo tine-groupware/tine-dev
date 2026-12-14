@@ -175,3 +175,5 @@ once per run).
   data and stay in the private board project: not into the tine project (public) - neither as an upload to an MR
   nor in a commit. Screenshots of the demo data for an MR are fine.
 * `list_issue_discussions` returns `{items: [...]}` - jmespath `items[].notes[]`.
+* **Compaction** (automatic or `/compact`): keep the board state - per task: issue, column, branch, MR, pipeline and
+  runs - and the open questions per task; drop file contents, logs and tool output.
