@@ -2,7 +2,7 @@
 
 services:
   opencode:
-    image: ghcr.io/tine-groupware/tine-dev/opencode:1.17.7-mw2
+    image: ghcr.io/tine-groupware/tine-dev/opencode:2.5.1-mw1
     container_name: opencode
     command: opencode serve --hostname 0.0.0.0 --port 4096
     # starts as root: configs/aicoding/run-as-checkout-owner.sh gives node the uid/gid of the owner of the checkout
@@ -12,6 +12,11 @@ services:
     environment:
       METAWAYS_AI_BASE_URL: ${METAWAYS_AI_BASE_URL}
       METAWAYS_AI_API_KEY: ${METAWAYS_AI_API_KEY}
+      MCP_AUTH_TOKEN: ${MCP_AUTH_TOKEN}
+      # fixed password for the browser login (username "opencode")
+      #   and `opencode --server` in the container; without it a random one is generated and printed
+      #   to the container log on every start (docker logs opencode)
+      OPENCODE_PASSWORD: ${OPENCODE_PASSWORD}
       # no docker access, use the devctl MCP server (images up to 1.17.7-mw1 point to the removed socket-proxy)
       DOCKER_HOST: ""
       # its owner is the user opencode runs as, see run-as-checkout-owner.sh

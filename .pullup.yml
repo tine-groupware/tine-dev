@@ -29,7 +29,7 @@ profiles:
   prodsim:
     composeFiles: [build, mailstack, spam]
 
-  # AI coding clients (see README "AI coding clients"): no own datasets, every branch change reinstalls
+  # AI coding clients (see README "AI coding clients"): no own datasets, every branch change re-installs
   ai:
     composeFiles: [webpack, mailstack, spam, e2etest, aicoding, aicoding-claude-code, broadcasthub, docs]
     data:
@@ -41,3 +41,10 @@ profiles:
   github:
     composeFiles: [aicoding, aicoding-claude-code, githubctl, taigactl]
 
+  # opencode (TODO: add webpack/e2etests and more services)
+  opencode:
+    composeFiles: [aicoding, aicoding-opencode]
+    data:
+      mode: single
+      reinstall: true
+      demodata: false
