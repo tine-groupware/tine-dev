@@ -5,7 +5,10 @@ ARG APP_VERSION
 
 WORKDIR /app
 
-RUN test -n "${APP_VERSION}" && \
+RUN if [ -z "${APP_VERSION}" ]; then \
+    echo "APP_VERSION missing: docker build --build-arg APP_VERSION=\$(cat dockerfiles/opencode/.meta/app_version) ..." >&2; \
+    exit 1; \
+  fi && \
   npm i -g "@opencode/cli@${APP_VERSION}" && \
   npm cache clean --force && \
   installed_version_raw="$(opencode --version)" && \

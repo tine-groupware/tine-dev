@@ -932,6 +932,12 @@ TAIGA_PASSWORD=...
 
 # Claude Code: an API key, or log in interactively in the container
 # ANTHROPIC_API_KEY=...
+
+# opencode server (aicoding-opencode): fixed password for the browser login (username "opencode")
+# and `opencode --server` in the container; without it a random one is generated and printed
+# to the container log on every start (docker logs opencode)
+OPENCODE_PASSWORD=...            # e.g. openssl rand -hex 32
+
 ~~~
 
 Create both gitlab tokens as *fine-grained* **personal access tokens**, limited to the projects you work on with the
@@ -1162,9 +1168,14 @@ exposed via traefik.
    # attach to the server of the container (same sessions as the browser), not to a new background service
    opencode --server http://localhost:4096 /tine20
    ~~~
-4. [browser] add project "tine20" via "+" button and adding the dir "/tine20"
+4. The server is protected by a password (browser: Basic auth dialog, username `opencode`). Set a
+   fixed `OPENCODE_PASSWORD` in `.env` (see "Settings and tokens") - otherwise a random one is
+   generated and printed to the container log (`docker logs opencode`) on every start. In the
+   container, `opencode --server http://localhost:4096` picks it up from the environment
+   automatically.
+5. [browser] add project "tine20" via "+" button and adding the dir "/tine20"
    (your Tine checkout, writable; the tine-dev repo is mounted read-only at `/tine-dev`).
-5. The repo bundles a skill with environment context:
+6. The repo bundles a skill with environment context:
    `.agents/skills/tine-dev-env/SKILL.md` (in the container: `/tine-dev/.agents/...`).
 
 You can also run opencode directly on your host in this repo — `AGENTS.md` and the skill above
