@@ -796,7 +796,6 @@ image name (normaly the same `./dockerfiles/<image name>`, see .gitlab-ci.yml). 
 * puppeteer (app version = node version; the image of the e2e tests, also used by the tine CI)
 * devctl (own software like mailstack: semantic version, no app_version file, no `-mw`)
 * githubctl (like devctl)
-* taigactl (like devctl)
 * claude-code (app version = Claude Code version)
 * monitor, monitor-dev (app version = puppeteer image version)
 
@@ -1049,7 +1048,7 @@ published advisories of the release, with credits) and Discussion above the gene
 lacks a permission (releases: Contents), or (advisories) your account lacks the role. `docker logs githubctl` shows
 the requests.
 
-**Taiga:** `taigactl` (`dockerfiles/taigactl`, module `taigactl`) is an MCP server for the user stories of **one**
+**Taiga:** `taigactl` (repo `ai-tools/taiga-mcp`, module `taigactl`) is an MCP server for the user stories of **one**
 Taiga project, given by its URL (`TAIGA_URL`, e.g. `https://taiga.example.org/project/my-project` - the tools take no
 project). Clients reach it as MCP server `taiga` at `http://taigactl:3005/mcp` (`Authorization: Bearer
 ${MCP_AUTH_TOKEN}`, only in `devctl-net`). The Taiga credentials stay in taigactl, the client never sees them.
@@ -1066,7 +1065,8 @@ user may do in Taiga.
    Preferably a separate Taiga user that is only member of this project. The API is expected at
    `<host of TAIGA_URL>/api/v1`; otherwise set `TAIGA_API_URL` (taiga.io: `https://api.taiga.io/api/v1`).
    Another access tag than `public-ai`: `TAIGA_ACCESS_TAG`.
-2. `pullup.json`: add `"taigactl"` to `composeFiles` (next to `"aicoding"` and a client module).
+2. `pullup.json`: add `"taigactl"` to `composeFiles` (next to `"aicoding"` and a client module). The image is only in
+   the gitlab registry: `docker login dockerregistry.metaways.net` (gitlab user with access to `ai-tools/taiga-mcp`).
 3. `eval "$(./console docker:composestring) up -d taigactl claude-code"` - taigactl and the clients are not
    recreated by `./console docker:up`; the same after changing the settings.
 4. Check in Claude Code: `/mcp` lists `taiga` as connected.
