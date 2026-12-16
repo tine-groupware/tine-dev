@@ -25,13 +25,42 @@ targets, the Tine license mechanism, and common pitfalls.
   (locally built release image via `./console src:build`, RELEASE mode, no xdebug).
 - User-facing docs: `README.md`.
 
-## Skills and public content
+## Public content
 
-- This repo and the tine repo are public (GitHub). No internal hostnames / URLs, internal project paths, customer
-  names or customer data in skills, docs, compose files or code.
-- Skills of the AI coding setup (`configs/aicoding/skills`: coding, mergerequests, browser, github, community, taiga, security-advisories, release, board) contain only what is
-  specific to this setup: the devctl / gitlab-mcp / githubctl / taigactl tools, the limits of the client, the stack. Project conventions
-  (target branch, which tests to run, merge requests, failed pipelines, reviews) belong into the skills of the tine
-  repo (`.agents/skills/contributing`, `review`, maintained in the oldest supported major branch and merged forward)
-  - the skills here refer to them.
-- Skills for this repo itself (stack, `./console`, images): `.agents/skills/tine-dev-env`.
+This repo and the tine repo are public (GitHub). No internal hostnames / URLs, internal project paths, customer
+names or customer data in skills, docs, compose files or code.
+
+## Skills
+
+All skills of this repo live in one place: **`.agents/skills/<name>/SKILL.md`** (the layout of the tine repo too).
+
+- Skills of the AI coding setup: board, browser, coding, community, github, mergerequests, release,
+  security-advisories, taiga - working on tine in the clients with the devctl / gitlab-mcp / githubctl / taigactl
+  tools.
+- `tine-dev-env`: working on this repo itself (stack, `./console`, images).
+
+Who reads them:
+
+| client | how |
+|---|---|
+| Claude Code container (`compose/aicoding-claude-code.yml`) | mounted read-only at `~/.claude/skills` (personal skills) |
+| opencode container (`compose/aicoding-opencode.yml`) | `"skills": ["/tine-dev/.agents/skills"]` in `configs/opencode/config/opencode.json` |
+| agents on the host in this repo | `.agents/skills` directly; Claude Code via the symlink `.claude/skills` -> `../.agents/skills` |
+
+Every client sees all skills; the `description` of a skill says when it applies ("in the tine-dev AI coding setup",
+"when working in the tine-dev repository"), so keep that part in new descriptions. A client may need a new session
+or a restart to see a new or changed skill.
+
+**Add / change a skill:**
+
+- A directory `.agents/skills/<name>/` with a `SKILL.md`; the directory name is the `name` of the frontmatter.
+  Frontmatter: `name`, `description` (what it does and when to use it - the agent picks skills by it),
+  `license: AGPL-3.0`, `metadata` with `author` and `version` (raise it on every change).
+- **Agent-agnostic:** skills are read by different clients and models. Write "the agent" / "the client", not the name
+  of a client; no paths or commands of one client in the instructions. What only one client has or needs goes into a
+  marked note, e.g. `Claude Code: ...`, `opencode: ...`.
+- **Only what is specific to this setup:** the devctl / gitlab-mcp / githubctl / taigactl tools, the limits of the
+  clients, the stack. Project conventions (target branch, which tests to run, merge requests, failed pipelines,
+  reviews) belong into the skills of the tine repo (`.agents/skills/contributing`, `review`, maintained in the
+  oldest supported major branch and merged forward) - the skills here refer to them.
+- Public: see "Public content" (no internal URLs, project paths or customer data, also not in examples).

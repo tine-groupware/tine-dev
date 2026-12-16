@@ -73,9 +73,9 @@ services:
       - ./claude-data:/home/node/.claude
       # read-only: permissions and hooks are yours to set
       - ./configs/claude/settings.json:/home/node/.claude/settings.json:rw
-      # skills for working in this setup (merge requests via gitlab-mcp and devctl, ...), read-only: personal skills
-      # of Claude Code ($CLAUDE_CONFIG_DIR/skills)
-      - ./configs/aicoding/skills:/home/node/.claude/skills:ro
+      # the skills of this repo (AGENTS.md, "Skills"), read-only: personal skills of Claude Code
+      # ($CLAUDE_CONFIG_DIR/skills)
+      - ./.agents/skills:/home/node/.claude/skills:ro
       - ./configs/claude/mcp.json:/etc/tine-dev/claude-mcp.json:ro
       - ./configs/aicoding/run-as-checkout-owner.sh:/etc/tine-dev/run-as-checkout-owner.sh:ro
       # logs of the web container (tine log as JSON, PHP errors), see compose/aicoding.yml

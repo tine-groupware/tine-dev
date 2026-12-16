@@ -10,7 +10,7 @@ description: >-
 license: AGPL-3.0
 metadata:
   author: tine-dev with Claude Code
-  version: "1.0"
+  version: "1.1"
 ---
 
 # Community (GitHub)
@@ -23,9 +23,9 @@ gitlab MRs: skills `coding` and `mergerequests`.
 * **Everything written on GitHub is public and appears under the user's account** - comments, reviews, answers,
   merges, closing. Draft first, write only after the user's OK. Several drafts: one message, the user OKs them
   together or one by one. Never merge, approve or close on your own.
-* End reviews, comments and answers with `_(Claude Code, on behalf of <user>)_` unless the user doesn't want it
-  (keep the choice in memory). Friendly, short, in the language of the issue / discussion (English if unsure);
-  thank contributors, especially first-time ones.
+* End reviews, comments and answers with `_(<client>, on behalf of <user>)_` (e.g. `Claude Code`, `opencode`) unless
+  the user doesn't want it (keep the choice in memory). Friendly, short, in the language of the issue / discussion
+  (English if unsure); thank contributors, especially first-time ones.
 * Nothing internal goes public: no gitlab links or MR numbers, internal hostnames, customer names, ticket numbers.
   Refer to a fix by its commit on GitHub (once it is on `main`) or by the release that will contain it.
 * A vulnerability reported in public (issue, discussion, PR): don't discuss details publicly, tell the user at
@@ -111,7 +111,7 @@ Then work them as below and collect the drafts.
 
 ## Issues
 
-1. `get_issue` with all comments. Screenshots / files in the body: download (`curl -L` into the scratchpad) and
+1. `get_issue` with all comments. Screenshots / files in the body: download (`curl -L` into a temp dir) and
    look at them.
 2. Classify and propose:
    * **duplicate** (`search_issues`, open and closed): comment with the link, close `state_reason: duplicate`

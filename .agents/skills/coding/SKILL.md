@@ -8,7 +8,7 @@ description: >-
 license: AGPL-3.0
 metadata:
   author: Cornelius Weiss with Claude Code
-  version: "1.5"
+  version: "1.6"
 ---
 
 # Coding in the tine-dev AI coding setup
@@ -104,8 +104,8 @@ the checked out branch: if it doesn't have them yet, read them from the newest b
    EOF
    ```
    A failed commit ("Author identity unknown") leaves the files staged - check `git status` before retrying, so
-   the next commit doesn't take more than intended. If tine-dev is mounted into the client (local, uncommitted
-   line in `compose/aicoding-claude-code.yml`): never commit that line.
+   the next commit doesn't take more than intended. If tine-dev is mounted writable into the client (a local,
+   uncommitted change of its compose file, e.g. `compose/aicoding-claude-code.yml`): never commit it.
 6. Push: devctl `push` (only own branches `pu/<you>/...`). Merge request: skill `mergerequests`. Authentication
    errors of `fetch` / `push` or gitlab-mcp: skill `mergerequests`, "Missing or insufficient gitlab tokens".
 

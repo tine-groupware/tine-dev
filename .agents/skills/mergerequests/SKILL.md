@@ -8,7 +8,7 @@ description: >-
 license: AGPL-3.0
 metadata:
   author: Cornelius Weiss with Claude Code
-  version: "1.7"
+  version: "1.8"
 ---
 
 # Merge requests
@@ -108,8 +108,8 @@ request" (read it from `origin/main` if the checkout doesn't have it). For every
    they are - see skill `contributing`), labels if needed (e.g. `allow-failure-prevent-dot-agents-changes`). Labels
    count from the next pipeline on: after adding one later, a retry is not enough - push the branch rebased onto the
    current target branch.
-2. **Description** as in skill `contributing`, ending with
-   "🤖 Generated with [Claude Code](https://claude.com/claude-code)".
+2. **Description** as in skill `contributing`, ending with a line naming the client, e.g.
+   "🤖 Generated with [Claude Code](https://claude.com/claude-code)" or "🤖 Generated with opencode".
 3. **Assign it to the user:** the gitlab token belongs to the user, so the user is the author of the MR - pass
    `assignee_ids: [<user's gitlab id>]` (known from a former MR) or set it afterwards with `update_merge_request`
    (`author.id` of the `create_merge_request` result). Reviewers only when the user names them.
@@ -181,7 +181,7 @@ Never check out a major branch for it - the checkout of the user stays as it is.
    (see skill `coding`, "execute composer:"). Among other conflicts: tell the user.
 6. **Commit without checkout** (temporary index; mode from `git ls-tree origin/<to> <path>`):
    ```sh
-   export GIT_INDEX_FILE=<scratchpad>/merge-index
+   export GIT_INDEX_FILE=<temp dir>/merge-index
    git read-tree <tree>
    git update-index --cacheinfo <mode>,$(git hash-object -w <resolved file>),<path>   # each resolved file
    tree=$(git write-tree); unset GIT_INDEX_FILE
@@ -207,7 +207,8 @@ The guidelines (what to check, how to write findings, English, marking agent pos
 
 ## Pitfalls
 
-* New devctl tools appear in the client only after a reconnect (`/mcp`) or restart.
+* New devctl tools appear in the client only after a reconnect of the MCP server or a restart of the client
+  (Claude Code: `/mcp`).
 * Never test with fake credentials against the real gitlab (failed logins can get the IP blocked); use a local
   fake remote.
 * `exec` / `change_branch` / `tine_console` can run for minutes - wait for the result, don't start them twice.

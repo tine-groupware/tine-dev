@@ -3,27 +3,30 @@ name: browser
 description: >-
   Use a real Chrome of the user from the tine-dev AI coding setup: watch / debug e2e tests in it (TEST_BROWSER_URL)
   and inspect the tine UI. Use when the user wants to see a test or the UI in their browser, when a bug depends on
-  their browser / OS, when the Claude in Chrome tools are missing / not connected, or when the debug port of Chrome
-  is needed. Not needed for reproducing / checking UI bugs in general - that runs headless (skill coding).
+  their browser / OS, when the browser tools of the client (e.g. Claude in Chrome) are missing / not connected, or
+  when the debug port of Chrome is needed. Not needed for reproducing / checking UI bugs in general - that runs
+  headless (skill coding).
 license: AGPL-3.0
 metadata:
   author: Cornelius Weiss with Claude Code
-  version: "1.2"
+  version: "1.3"
 ---
 
 # Chrome of the user
 
 **When:** only if the user wants to watch (demo, debugging together) or asks for it, or the bug depends on their
-browser / OS (fonts, HiDPI, real focus / keyboard, file chooser, clipboard, it doesn't show up headless), or the
-Claude in Chrome extension is needed. Otherwise use a headless Chrome in the `e2etests` container (skill `coding`,
-"Reproduce a bug"; e2e tests run headless without `TEST_BROWSER_URL`): it doesn't take the focus on the user's
-desktop. When using the user's Chrome: no `bringToFront()`, and popups (edit dialogs) open windows on their desktop.
+browser / OS (fonts, HiDPI, real focus / keyboard, file chooser, clipboard, it doesn't show up headless), or a
+browser extension of the client is needed (Claude Code: Claude in Chrome). Otherwise use a headless Chrome in the
+`e2etests` container (skill `coding`, "Reproduce a bug"; e2e tests run headless without `TEST_BROWSER_URL`): it
+doesn't take the focus on the user's desktop. When using the user's Chrome: no `bringToFront()`, and popups (edit
+dialogs) open windows on their desktop.
 
 The client runs in a container, the user's Chrome runs on the host. The client can't start it - tell the user the
 command (for their platform) when the debug port does not answer.
 
 **Chrome with remote debugging**, a separate instance with its own profile (since Chrome 136 remote debugging is not
-possible with the default profile; install extensions like Claude in Chrome there once):
+possible with the default profile; install browser extensions of the client there once, e.g.
+Claude in Chrome for Claude Code):
 
 macOS:
 ```bash
@@ -54,7 +57,9 @@ requests with a host name ("Host header is specified and is not an IP address or
 * e2e tests in it: devctl `exec` in `e2etests` with `TEST_BROWSER_URL=http://172.24.200.1:9222` (inline,
   e.g. `TEST_BROWSER_URL=... npm test src/test/...`) - the test runs visibly in the user's Chrome. Details: README
   "Debug in a Running Browser" and skill `e2etests` of the tine repo (from 2026.11; inspection via
-  `cdp-inspect.js`, the Claude in Chrome extension is optional).
+  `cdp-inspect.js`).
+* inspect / drive that Chrome: over the debug port (CDP: puppeteer, `cdp-inspect.js` in `e2etests`) - works with
+  every client. A browser extension of the client (Claude Code: Claude in Chrome) is optional.
 * the tine URL in that Chrome is `https://tine.local.tine-dev.de` (the host's name, not the docker network's).
 
 ## Stack on a remote host

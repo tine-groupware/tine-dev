@@ -2,20 +2,20 @@
 name: board
 description: >-
   Work the user's task board in gitlab (a kanban board whose columns are labels) in the tine-dev AI coding setup:
-  pick up tasks from "To Do", work on them and move them to "In Progress" (also while Claude watches the pipeline
+  pick up tasks from "To Do", work on them and move them to "In Progress" (also while the agent watches the pipeline
   of their merge request), "Feedback" (questions to the user) or "Ready for Test" (draft MR, pipeline green). Use
   when the user says "work the board" / "check the board", mentions the task board or one of its task issues, or
   wants to set up such a board.
 license: AGPL-3.0
 metadata:
   author: Paul Mehrer with Claude Code
-  version: "1.9"
+  version: "1.10"
 ---
 
 # Task board
 
-The user queues tasks as issues in an own gitlab project; the columns of its issue board are labels. Claude works
-the board only when asked ("work the board") - no polling between runs. Within a run Claude watches the pipelines
+The user queues tasks as issues in an own gitlab project; the columns of its issue board are labels. The agent
+works the board only when asked ("work the board") - no polling between runs. Within a run it watches the pipelines
 of its tasks until they are green (step 7, "Watch the CI").
 
 ## The board
@@ -27,8 +27,8 @@ of its tasks until they are green (step 7, "Watch the CI").
   | Label | Meaning |
   |---|---|
   | `To Do` | queued; moving a task here is the user's OK to commit, push (also force push) and open a draft MR for it |
-  | `In Progress` | Claude works on it, or watches the pipeline of its MR until it is green ("watching CI") |
-  | `Feedback` | Claude asked questions in the issue and waits for the answer |
+  | `In Progress` | the agent works on it, or watches the pipeline of its MR until it is green ("watching CI") |
+  | `Feedback` | the agent asked questions in the issue and waits for the answer |
   | `Ready for Test` | draft MR open, its pipeline passed (2× in a row for new / fixed e2e tests), the user tests |
 
   Done = closed issue - the user closes it after testing. A closed issue has none of the four column labels:
@@ -39,7 +39,8 @@ of its tasks until they are green (step 7, "Watch the CI").
   case-insensitively and use exactly the project's spelling in every call. One of the four missing: say which,
   ask the user to create it, stop.
 * **Authorship:** the token of gitlab-mcp belongs to the user, so notes and label changes show the user as author.
-  Start every note with `🤖 Claude:` - unmarked notes are the user's.
+  Start every note with `🤖 <agent>:`, `<agent>` = the name of the client (e.g. `🤖 Claude:`, `🤖 opencode:`). A note
+  starting with `🤖` is an agent note (of any client), unmarked notes are the user's.
 
 ## Set up a board
 
@@ -74,8 +75,8 @@ once per run).
   `/workspace/gitlab-files`, upload it with devctl `gitlab_upload` (project = the board project; any type, max
   20 MB) and put the returned markdown into the 🤖 note - images are shown inline, other files as a link. Larger
   files: compress them (e.g. `gzip`), or say in the note what is missing.
-* Never hand a file over as a path - in the container (`/workspace/gitlab-files`, the scratchpad, `/tmp`), in the
-  tine checkout or on the host: the user doesn't look there. `/workspace/gitlab-files` is only the transfer dir of
+* Never hand a file over as a path - in the container (`/workspace/gitlab-files`, a temp dir of the client,
+  `/tmp`), in the tine checkout or on the host: the user doesn't look there. `/workspace/gitlab-files` is only the transfer dir of
   the devctl tools - remove the files of a task there when the task leaves `In Progress`. Files of the change
   itself (code, test fixtures) go into the commit / MR as usual.
 
@@ -96,7 +97,7 @@ once per run).
    (`list_issues` with `state: closed` and each of the four labels, then `update_issue` with `labels` without the
    four columns).
 2. **Pick up** one task: `update_issue` with `labels` = the complete new list (it replaces the labels; keep labels
-   other than the four columns), here `In Progress`. Note `🤖 Claude: started`.
+   other than the four columns), here `In Progress`. Note `🤖 <agent>: started`.
 3. **Start on the remote heads - before any work on the task** (a new task, a rework, a fix after a failed pipeline
    in step 7, also if fetched earlier in the run): the user and others push while a run is going (the major branches
    move on, task branches get force pushes).
@@ -133,17 +134,18 @@ once per run).
    * **Runs needed:** 2 green runs in a row if the MR adds an e2e test or fixes a flaky one, otherwise 1 - also if it
      only adds diagnostics to a flaky test (repo skill `contributing`, "New e2e tests"). A new commit, amend or rebase
      starts the count again, a known random fail of another test doesn't (see "Failed").
-   * **Note** `🤖 Claude: watching CI: pipeline <id>, run <n>/<needed>` (the marker for step 1 of a later run); the
+   * **Note** `🤖 <agent>: watching CI: pipeline <id>, run <n>/<needed>` (the marker for step 1 of a later run); the
      task stays `In Progress`.
    * **Wait** with gitlab-mcp `list_merge_request_pipelines` (the new pipeline of the push) and `wait_for_pipeline`
-     (`timeout_seconds: 280` - Claude Code aborts an MCP call that is silent for 300s; it moves to the background
-     after ~2 minutes and notifies when it returns - call it again while the pipeline runs). The pipeline needs
-     neither the checkout nor the stack: meanwhile go on with the next task (back to 1), and come back here when a
-     wait returns.
+     (`timeout_seconds: 280` - clients abort an MCP call that is silent for too long; call it again while the
+     pipeline runs). The pipeline needs neither the checkout nor the stack: meanwhile go on with the next task (back to
+     1), and come back here when a wait returns. Claude Code: aborts an MCP call that is silent for 300s; it moves the
+     call to the background after ~2 minutes and notifies when it returns. A client without background calls: check
+     the pipeline (`get_pipeline`) between the steps of the next task.
    * **Green:** runs still missing - `retry_pipeline_job` of the e2e job of that pipeline (same code): 2025.11
      `js-e2e-tests-source`, 2026.11+ its shards `js-e2e-tests-source 1/2` and `2/2` (retry both). Then wait again for
      the pipeline. All runs green: write them into the MR description (pipeline / job ids, see `contributing`), note
-     `🤖 Claude: CI green (<runs>)`, label `Ready for Test`.
+     `🤖 <agent>: CI green (<runs>)`, label `Ready for Test`.
    * **Failed:** find the failing test (skill `mergerequests`, "Failed pipeline") - never only retry a failed run
      without knowing the cause. The change or the new / fixed test of the MR fails: fix it on the task branch
      (start on the remote heads as in step 3, reproduce and verify as in step 4), push, count again from run 1. A
@@ -153,9 +155,9 @@ once per run).
      "Duplicate check" for it, then fix it as the repo skill `contributing` says ("Failed pipeline": rebase first, a
      fix in its own MR on the oldest major branch with the test - name that MR in the task note), then retry and
      count again.
-   * **Blocked** (a force push the auto mode refuses, a missing token permission - e.g. 403 `[Job: Run]` on a retry
-     or `[Job: Update]` on a cancel, skill `mergerequests`, "Missing or insufficient gitlab tokens" -, a fix that
-     needs a decision of the user):
+   * **Blocked** (a force push the permission rules of the client refuse - Claude Code: auto mode -, a missing token
+     permission - e.g. 403 `[Job: Run]` on a retry or `[Job: Update]` on a cancel, skill `mergerequests`, "Missing or
+     insufficient gitlab tokens" -, a fix that needs a decision of the user):
      note with the runs so far, what fails and what is needed; label `Feedback`.
 8. **Next task:** after every task (done, moved to `Feedback`, or waiting for its pipeline) go back to 1 and fetch
    again - also when the first fetch had only one task. The run ends only when a fetch made after the last task shows
