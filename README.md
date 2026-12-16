@@ -1105,11 +1105,12 @@ after testing; the client removes the column label of closed issues. Then create
 path: add it to `projects` there; the token gets `read_work_item`, `create_work_item`, `update_work_item`,
 `read_label`), then ask the client to check the board (`set up the board <project>`).
 
-**Skills for the clients:** `configs/aicoding/skills` holds skills for working in this setup, e.g.
-`mergerequests` (review MRs, work on them, answer review threads with gitlab-mcp and devctl). They are mounted
-read-only into the clients (Claude Code: `~/.claude/skills`), as the clients don't see tine-dev. Skills about the
-tine code itself belong into the tine repo (`.agents/skills`), skills for working on tine-dev into
-`.agents/skills` here.
+**Skills for the clients:** `.agents/skills` holds all skills of tine-dev: the skills for working in this setup,
+e.g. `mergerequests` (review MRs, work on them, answer review threads with gitlab-mcp and devctl), and
+`tine-dev-env` for working on tine-dev itself. They are mounted read-only into the clients (Claude Code:
+`~/.claude/skills`, opencode: `skills` in `configs/opencode/config/opencode.json`), as the clients don't see
+tine-dev. Skills about the tine code itself belong into the tine repo (`.agents/skills` there). Where the skills
+live, who reads them and how to add one: `AGENTS.md`, "Skills".
 
 **Logs for the clients:** the `aicoding` module adds a second tine log writer (`configs/aicoding/logger.inc.php`,
 JSON, DEBUG) and writes PHP errors of web requests to a file (`configs/aicoding/php-fpm-errors.ini`; nginx cuts

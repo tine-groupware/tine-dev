@@ -51,7 +51,7 @@
     }
   },
   "skills": [
-    "/tine-dev/configs/aicoding/skills"
+    "/tine-dev/.agents/skills"
   ],
   "mcp": {
     "servers": {
