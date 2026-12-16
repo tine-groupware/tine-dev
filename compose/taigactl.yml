@@ -1,12 +1,16 @@
 # Taiga user stories of one project (TAIGA_URL, e.g. https://taiga.example.org/project/my-project), see
-# dockerfiles/taigactl/taigactl.php. The credentials (TAIGA_USERNAME / TAIGA_PASSWORD or TAIGA_TOKEN of .env, see
+# taigactl.php of repo ai-tools/taiga-mcp. The credentials (TAIGA_USERNAME / TAIGA_PASSWORD or TAIGA_TOKEN of .env, see
 # README "Settings and tokens") stay here, clients get http://taigactl:3005/mcp with
 # "Authorization: Bearer ${MCP_AUTH_TOKEN}".
 
 services:
   taigactl:
+    ### obsolete public ghcr.io image
     # dockerfiles/taigactl, built by the CI (tag taigactl-image-<version>)
-    image: ghcr.io/tine-groupware/tine-dev/taigactl:1.1.0
+    # image: ghcr.io/tine-groupware/tine-dev/taigactl:1.1.0
+    ### repo ai-tools/taiga-mcp, built by its CI (tag taiga-mcp-image-<version>), gitlab registry only (docker login)
+    # might make this public later
+    image: dockerregistry.metaways.net/ai-tools/taiga-mcp/taiga-mcp:1.2.0
     container_name: taigactl
     restart: unless-stopped
     environment:
