@@ -286,6 +286,8 @@ include:
 #   merge request              -> test build (gitlab registry, tag 0.0.0-artifact<sha>, expires after 2w), only if
 #                                 the build context (context_path) changed in the MR
 # A new image needs a block here too - without one the component builds it in every MR pipeline.
+# A removed image needs its block removed too: a block without its include above is a job without script, and every
+# pipeline fails right away ("jobs build-<name>-image config should implement the script:, run:, or trigger: keyword").
 build-dovecot-image:
   rules:
     - if: $CI_COMMIT_TAG =~ /^dovecot-image-/
@@ -348,13 +350,6 @@ build-githubctl-image:
     - if: $CI_PIPELINE_SOURCE == "merge_request_event"
       changes:
         - dockerfiles/githubctl/**/*
-
-build-taigactl-image:
-  rules:
-    - if: $CI_COMMIT_TAG =~ /^taigactl-image-/
-    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
-      changes:
-        - dockerfiles/taigactl/**/*
 
 build-claude-code-image:
   rules:
