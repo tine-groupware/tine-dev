@@ -190,7 +190,7 @@ include:
         - $CI_REGISTRY_IMAGE
       image_repos_release:
         - ghcr.io/tine-groupware/tine-dev
-  # todo: update docker version, add rules: only run on file changes in context_path, or dockerfiles/docker/Dockerfile
+  # todo: update docker version; when enabled again, add a rules override below (build-docker-image)
   # - component: $CI_SERVER_FQDN/gitlabci-components/image-build-multiplatform/build@1
   #   inputs:
   #     name: docker
@@ -293,3 +293,92 @@ include:
         - $CI_REGISTRY_IMAGE
       image_repos_release:
         - ghcr.io/tine-groupware/tine-dev
+
+# Rules of the build-<name>-image jobs of the component above (they replace the rules of the component):
+#   tag <name>-image-<version> -> release build: gitlab registry + ghcr (<version>, major, minor, latest)
+#   merge request              -> test build (gitlab registry, tag 0.0.0-artifact<sha>, expires after 2w), only if
+#                                 the build context (context_path) changed in the MR
+# A new image needs a block here too - without one the component builds it in every MR pipeline.
+build-dovecot-image:
+  rules:
+    - if: $CI_COMMIT_TAG =~ /^dovecot-image-/
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+      changes:
+        - dockerfiles/mailstack/dovecot/**/*
+
+build-postfix-image:
+  rules:
+    - if: $CI_COMMIT_TAG =~ /^postfix-image-/
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+      changes:
+        - dockerfiles/mailstack/postfix/**/*
+
+build-mailstackcontrol-image:
+  rules:
+    - if: $CI_COMMIT_TAG =~ /^mailstackcontrol-image-/
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+      changes:
+        - dockerfiles/mailstack/control/**/*
+
+build-ldap-image:
+  rules:
+    - if: $CI_COMMIT_TAG =~ /^ldap-image-/
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+      changes:
+        - dockerfiles/ldap/**/*
+
+build-node-element-image:
+  rules:
+    - if: $CI_COMMIT_TAG =~ /^node-element-image-/
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+      changes:
+        - dockerfiles/node-element/**/*
+
+build-node-image:
+  rules:
+    - if: $CI_COMMIT_TAG =~ /^node-image-/
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+      changes:
+        - dockerfiles/node/**/*
+
+build-opencode-image:
+  rules:
+    - if: $CI_COMMIT_TAG =~ /^opencode-image-/
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+      changes:
+        - dockerfiles/opencode/**/*
+
+build-devctl-image:
+  rules:
+    - if: $CI_COMMIT_TAG =~ /^devctl-image-/
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+      changes:
+        - dockerfiles/devctl/**/*
+
+build-githubctl-image:
+  rules:
+    - if: $CI_COMMIT_TAG =~ /^githubctl-image-/
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+      changes:
+        - dockerfiles/githubctl/**/*
+
+build-taigactl-image:
+  rules:
+    - if: $CI_COMMIT_TAG =~ /^taigactl-image-/
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+      changes:
+        - dockerfiles/taigactl/**/*
+
+build-claude-code-image:
+  rules:
+    - if: $CI_COMMIT_TAG =~ /^claude-code-image-/
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+      changes:
+        - dockerfiles/claude-code/**/*
+
+build-puppeteer-image:
+  rules:
+    - if: $CI_COMMIT_TAG =~ /^puppeteer-image-/
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+      changes:
+        - dockerfiles/puppeteer/**/*
