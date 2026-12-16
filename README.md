@@ -1099,7 +1099,7 @@ shows the requests.
 and name at the top) - it creates the private project, the labels and the board with the four lists, and keeps what
 exists already. Ask e.g. `work the board`: it picks the `To Do` issues in board order (and `Feedback` issues you
 answered), works on them one by one and moves them to `Feedback` (questions in the issue) or `Ready for Test` (draft MR, linked in the issue). Its notes start with
-`🤖 Claude:`. Moving an issue to `To Do` is your OK to commit, push and open a draft MR for it. You close an issue
+`🤖 <agent>:` (e.g. `🤖 Claude:`, `🤖 opencode:`). Moving an issue to `To Do` is your OK to commit, push and open a draft MR for it. You close an issue
 after testing; the client removes the column label of closed issues. Then create the tokens again with
 `scripts/gitlab/create-tokens.js` - it adds the board project `tine20/<username>-ki-workflow` if it exists (another
 path: add it to `projects` there; the token gets `read_work_item`, `create_work_item`, `update_work_item`,
