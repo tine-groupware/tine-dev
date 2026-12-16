@@ -9,7 +9,7 @@ description: >-
 license: AGPL-3.0
 metadata:
   author: Paul Mehrer with Claude Code
-  version: "1.8"
+  version: "1.9"
 ---
 
 # Task board
@@ -29,7 +29,7 @@ of its tasks until they are green (step 7, "Watch the CI").
   | `To Do` | queued; moving a task here is the user's OK to commit, push (also force push) and open a draft MR for it |
   | `In Progress` | Claude works on it, or watches the pipeline of its MR until it is green ("watching CI") |
   | `Feedback` | Claude asked questions in the issue and waits for the answer |
-  | `Ready for Test` | draft MR open, its pipeline passed (4× in a row for new / fixed e2e tests), the user tests |
+  | `Ready for Test` | draft MR open, its pipeline passed (2× in a row for new / fixed e2e tests), the user tests |
 
   Done = closed issue - the user closes it after testing. A closed issue has none of the four column labels:
   closing = `update_issue` with `state_event: close` and `labels` = its labels without the four columns (one call).
@@ -130,7 +130,7 @@ once per run).
    (new MR, fix, rebase) and for tasks taken up again in step 1:
    * **Old pipeline:** a pipeline of the code before the push that still runs is cancelled (skill `mergerequests`,
      "Failed pipeline", step "Cancel").
-   * **Runs needed:** 4 green runs in a row if the MR adds an e2e test or fixes a flaky one, otherwise 1 - also if it
+   * **Runs needed:** 2 green runs in a row if the MR adds an e2e test or fixes a flaky one, otherwise 1 - also if it
      only adds diagnostics to a flaky test (repo skill `contributing`, "New e2e tests"). A new commit, amend or rebase
      starts the count again, a known random fail of another test doesn't (see "Failed").
    * **Note** `🤖 Claude: watching CI: pipeline <id>, run <n>/<needed>` (the marker for step 1 of a later run); the
@@ -140,9 +140,10 @@ once per run).
      after ~2 minutes and notifies when it returns - call it again while the pipeline runs). The pipeline needs
      neither the checkout nor the stack: meanwhile go on with the next task (back to 1), and come back here when a
      wait returns.
-   * **Green:** runs still missing - `retry_pipeline_job` of the e2e job (`js-e2e-tests-source`) of that pipeline
-     (same code), then wait again for the pipeline. All runs green: write them into the MR description (pipeline /
-     job ids, see `contributing`), note `🤖 Claude: CI green (<runs>)`, label `Ready for Test`.
+   * **Green:** runs still missing - `retry_pipeline_job` of the e2e job of that pipeline (same code): 2025.11
+     `js-e2e-tests-source`, 2026.11+ its shards `js-e2e-tests-source 1/2` and `2/2` (retry both). Then wait again for
+     the pipeline. All runs green: write them into the MR description (pipeline / job ids, see `contributing`), note
+     `🤖 Claude: CI green (<runs>)`, label `Ready for Test`.
    * **Failed:** find the failing test (skill `mergerequests`, "Failed pipeline") - never only retry a failed run
      without knowing the cause. The change or the new / fixed test of the MR fails: fix it on the task branch
      (start on the remote heads as in step 3, reproduce and verify as in step 4), push, count again from run 1. A
@@ -161,7 +162,7 @@ once per run).
    nothing waiting and no task waits for its pipeline - unless the user asked for one task only. Waiting for the last
    pipelines is part of the run: don't stop while one runs.
 9. **Report** in the chat, only after that last empty fetch: per task the column it is in now, the MR link and its
-   runs (e.g. "3/4 green"); which branch the checkout and the stack are on.
+   runs (e.g. "1/2 green"); which branch the checkout and the stack are on.
 
 ## Duplicate check
 
