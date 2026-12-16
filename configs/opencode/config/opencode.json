@@ -50,9 +50,6 @@
       }
     }
   },
-  "plugin": [
-    "opencode-disable-zen"
-  ],
   "skills": [
     "/tine-dev/configs/aicoding/skills"
   ],
