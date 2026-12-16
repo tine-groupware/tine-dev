@@ -9,7 +9,7 @@ description: >-
 license: AGPL-3.0
 metadata:
   author: Paul Mehrer with Claude Code
-  version: "1.7"
+  version: "1.8"
 ---
 
 # Task board
@@ -116,7 +116,8 @@ once per run).
    Only then start working.
 4. **Work** per skills `coding` / `mergerequests` and the repo skill `contributing`: target branch, own branch
    `pu/<you>/<topic>` (step 3), reproduce, fix, verify, targeted tests. One task at a time - there is one checkout
-   and one stack; only the pipelines of other tasks run alongside (step 7).
+   and one stack; only the pipelines of other tasks run alongside (step 7). A failing test, a failed pipeline or a
+   failed upward merge: the "Duplicate check" first.
 5. **Questions / blocked** (unclear requirement, a decision only the user can make - e.g. behaviour users will
    notice -, missing access): a note with concrete questions and the state so far (branch, what's done, what's
    open), files for the user attached ("Files are exchanged only via the task"). Commit the work in progress to the
@@ -147,9 +148,10 @@ once per run).
      (start on the remote heads as in step 3, reproduce and verify as in step 4), push, count again from run 1. A
      known random fail of another test (it failed the same way on other pipelines already, the test of the MR passed
      in that run): retry the e2e job, the count stays and that run doesn't count - name the failed test and its fix
-     (own MR, or the MR / issue already working on it) in the task note. Any other fail of another test: fix it as
-     the repo skill `contributing` says ("Failed pipeline": rebase first, a fix in its own MR on the oldest major
-     branch with the test - name that MR in the task note), then retry and count again.
+     (own MR, or the MR / issue already working on it) in the task note. Any other fail of another test: the
+     "Duplicate check" for it, then fix it as the repo skill `contributing` says ("Failed pipeline": rebase first, a
+     fix in its own MR on the oldest major branch with the test - name that MR in the task note), then retry and
+     count again.
    * **Blocked** (a force push the auto mode refuses, a missing token permission - e.g. 403 `[Job: Run]` on a retry
      or `[Job: Update]` on a cancel, skill `mergerequests`, "Missing or insufficient gitlab tokens" -, a fix that
      needs a decision of the user):
@@ -160,6 +162,37 @@ once per run).
    pipelines is part of the run: don't stop while one runs.
 9. **Report** in the chat, only after that last empty fetch: per task the column it is in now, the MR link and its
    runs (e.g. "3/4 green"); which branch the checkout and the stack are on.
+
+## Duplicate check
+
+Failing tests, red pipelines and merge conflicts are seen by several people at once. Before fixing one, check that
+it is still broken and that nobody fixed it or works on it already. For now only for these (a failing e2e /
+phpunit test, a failed pipeline or job, a failed upward merge): in step 4 before the first change, in step 7 before
+fixing the fail of another test. After the fetch of step 3, so `origin/*` is current.
+
+* **Terms:** from the task and the failed job - test name and file (`● <suite> › <test>`, `<Class>::<method>`), job,
+  branch; merge: the step (`<from> -> <to>`). **Since:** the date of the failing pipeline (none: of the task).
+* **Still broken?**
+  * Test / pipeline: `git log origin/<branch> --since=<since> -- <test file>` (and the code under test, if known) -
+    a fix landed; newer pipelines of the branch (`list_pipelines` with `ref`, `updated_after: <since>`) - the job /
+    test passes at a newer commit. A flaky test passes now and then: only a commit that fixes it counts.
+  * Merge: done already (skill `mergerequests`, "Failed upward merge", step 1).
+* **Someone on it?**
+  * MRs of the tine project: `list_merge_requests` with `search` (one term per call: test, suite / class name),
+    `updated_after: <since>`, `state: opened` - and `merged` (fixed on another branch, the merge forward is
+    pending).
+  * Branches without MR (`--format='%h %an %ad %D | %s' --date=short`):
+    `git log --remotes --since=<since> -- <test file>`; merge: a merge commit prepared on another branch -
+    `git log --remotes --not origin/<to> --merges --since=<since> -E --grep="^Merge branch '<from>'( into <to>)?$"`.
+  * The board: `list_issues` of the board project with the same terms (`state: all`, `updated_after: <since>`) -
+    other tasks on the same failure; their 🤖 notes name branch / MR.
+* **Result** in the task note, with the terms searched (also "nothing found", so a missed duplicate shows):
+  * Fixed meanwhile: no change; the commit / pipeline in the note, label `Feedback` (the user closes the task).
+  * Someone else works on it (an MR / branch of someone else, another task): no second fix - the link in the note,
+    label `Feedback` (wait, review it, take it over or fix it anyway?). An own branch / MR of an earlier task:
+    continue there (rework).
+  * Only part of it (e.g. 2 of 5 failing suites have a fix): work on the rest, name the others' fixes in the note.
+  * In step 7: a fix of the other test exists - name it in the task note instead of a second fix.
 
 ## Rules
 
