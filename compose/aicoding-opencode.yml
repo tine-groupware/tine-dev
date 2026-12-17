@@ -34,12 +34,19 @@ services:
       - ./tine20:/tine20:rw
       - ./configs/opencode/config/opencode.json:/home/node/.config/opencode/opencode.json:ro
       - ./configs/aicoding/run-as-checkout-owner.sh:/etc/tine-dev/run-as-checkout-owner.sh:ro
-      #- ./configs/opencode/share:/home/opencode/.local/share/opencode:ro
+      # runtime data, kept across recreations of the container (like claude-data of claude-code): sessions
+      # (opencode.db), auth, snapshots / prompt history, selected model. May hold Sentry data: never mount it into
+      # another client
+      - ./opencode-data/share:/home/node/.local/share/opencode
+      - ./opencode-data/state:/home/node/.local/state/opencode
       # logs of the web container (tine log as JSON, PHP errors), see compose/aicoding.yml
       - tine20-logs:/workspace/logs:ro
       # files of the devctl tools gitlab_artifact (job artifacts, e.g. screenshots) / gitlab_attachment (attachments of
       # issues / MRs, e.g. docx, ics) / gitlab_upload (files for issues / MRs)
       - ./data/gitlab-files:/workspace/gitlab-files
+      # persistent memory of the client (like the auto memory of Claude Code in claude-data): the client writes it,
+      # its rules and the index MEMORY.md are loaded into every session ("instructions" in opencode.json)
+      - ./opencode-data/memory:/workspace/memory
     labels:
       - "traefik.enable=true"
       - "traefik.http.routers.opencode.rule=Host(`opencode.${DOMAIN_SUFFIX:-local.tine-dev.de}`)"

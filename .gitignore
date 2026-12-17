@@ -39,3 +39,7 @@
 # runtime data of the claude-code container (compose/aicoding-claude-code.yml)
 /claude-data/*
 !/claude-data/.gitkeep
+# runtime data of the opencode container (compose/aicoding-opencode.yml): sessions, state, memory. The sub directories
+# exist (.gitkeep), so the docker daemon doesn't create them owned by root
+/opencode-data/*/*
+!/opencode-data/*/.gitkeep

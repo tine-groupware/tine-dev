@@ -1212,6 +1212,15 @@ exposed via traefik.
    (your Tine checkout, writable; the tine-dev repo is mounted read-only at `/tine-dev`).
 6. The repo bundles a skill with environment context:
    `.agents/skills/tine-dev-env/SKILL.md` (in the container: `/tine-dev/.agents/...`).
+7. Runtime data in `opencode-data` (gitignored, like `claude-data` of claude-code), kept across recreations of the
+   container: `share` (`~/.local/share/opencode`: sessions, auth, snapshots) and `state` (`~/.local/state/opencode`:
+   prompt history, selected model). It may hold Sentry data - never mount it into another client.
+8. Memory (like the auto memory of Claude Code): opencode keeps facts across sessions in `opencode-data/memory`
+   (`/workspace/memory` in the container) - one file per fact and the index `MEMORY.md`. The rules
+   (`configs/opencode/memory.md`) and the index are loaded into every session (`instructions` in
+   `configs/opencode/config/opencode.json`), the files on demand. Ask e.g. `remember that ...`; review or delete the
+   files there like any notes. opencode also reads the memory of Claude Code (`claude-data`, read-only via
+   `/tine-dev`), not the other way round - opencode may see Sentry data, Claude Code must not.
 
 You can also run opencode directly on your host in this repo — `AGENTS.md` and the skill above
 provide the environment context.
