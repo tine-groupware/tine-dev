@@ -55,6 +55,12 @@
   "skills": [
     "/tine-dev/.agents/skills"
   ],
+  "instructions": [
+    "/tine-dev/configs/opencode/memory.md",
+    "/workspace/memory/MEMORY.md",
+    "/tine-dev/claude-data/projects/-workspace/memory/MEMORY.md",
+    "/tine-dev/claude-data/projects/-workspace-tine20/memory/MEMORY.md"
+  ],
   "mcp": {
     "servers": {
       "gitlab": {
