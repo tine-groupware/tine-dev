@@ -50,10 +50,13 @@ services:
       # controls the stack via the devctl MCP server.
       #
       # To let the client work on tine-dev itself, uncomment the mount below TEMPORARILY and recreate the client
-      # (docker compose up -d claude-code). Writable, it removes the separation: ./console, the compose files and
-      # devctl run with docker access on the host, the client could change them and with that run code on the
-      # host (incl. making the mount permanent). Append :ro if the client only needs to read it. Comment it out
-      # again and recreate the client when done, never commit it uncommented.
+      # (eval "$(./console docker:composestring) up -d claude-code"). Writable, it removes the separation: ./console
+      # and the compose files run with docker access on the host, the client could change them and with that run
+      # code on the host (incl. making the mount permanent). So while it is writable, devctl refuses the tools that
+      # run ./console and fetch / push - only you run ./console. Append :ro if the client only needs to read it (it
+      # reads .env with the tokens then, too). When done: docker stop claude-code, review the changes in tine-dev
+      # (README "Working on tine-dev with a client"), comment the mount out again and recreate the client. Never
+      # commit it uncommented.
       #- "${TINE_DEV_DIR}:/workspace/tine-dev"
       - "${TINE20_DIR}:/workspace/tine20"
       # Git config, hooks etc. read-only: they run code with git on the host (your shell, IDE, ./console).

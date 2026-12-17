@@ -200,7 +200,9 @@ see "pullup.yml"; dev defaults in the profile `default` of `.pullup.yml`):
 **devctl** (module `aicoding`): the AI coding clients get no docker access. devctl holds the docker socket
 and offers a fixed set of operations (change branch, `docker:up`, webpack restart, exec in `web` /
 `e2etests`, logs, git fetch/push) as an MCP server. It runs `./console` like on the host, but never
-recreates itself or the clients, and `docker:down` refuses to run inside it.
+recreates itself or the clients, and `docker:down` refuses to run inside it. While a container can change tine-dev
+(e.g. a client with tine-dev mounted writable) it doesn't run `./console` and git, see "Working on tine-dev with a
+client".
 
 ## Simulated production environment (src:build)
 
@@ -1140,6 +1142,34 @@ the host. `./console` runs git with fsmonitor and hooks disabled. Remaining risk
 git (and shell prompts showing git status) in a sub dir uses the nearest `.git`, e.g. a planted
 `tine20/Foo/.git` or the composer source installs in `tine20/vendor/*/.git`; check `git rev-parse
 --show-toplevel` before running git in sub dirs, and don't register vendor repos in your IDE.
+
+**Working on tine-dev with a client:** the clients don't see tine-dev. For work on tine-dev itself uncomment the
+mount `${TINE_DEV_DIR}:/workspace/tine-dev` in `compose/aicoding-claude-code.yml` temporarily and recreate the client
+(`eval "$(./console docker:composestring) up -d claude-code"`). Writable, it removes the separation: `./console` (its
+code, the compose files, `pullup.yml`, `.env`) runs with the docker socket, a change there runs code on the host.
+So while a container other than devctl has tine-dev, a dir above it (e.g. your home dir) or a path `./console` runs or
+reads (`cli`, `compose`, `.env`, ... - `TINE_DEV_PROTECTED` in `dockerfiles/devctl/devctl.php`) mounted writable,
+devctl refuses
+
+* the tools that run `./console`: `change_branch`, `up`, `restart_webpack`, `tine_console`, `lang_helper`,
+  `data_list`, `data_use`, `data_drop`, `cleanup`
+* `fetch` and `push`: their git runs with the token in the repo the symlink `tine-dev/tine20` points to, which the
+  client could point to a repo with a git config of its own
+
+with an error naming the container and the mount (checked on every call, also volumes bound to a host dir). `exec`,
+`ps`, `logs` and the `gitlab_*` tools keep working. Only you run `./console` meanwhile, after looking at the changes.
+`./console docker:up` warns about a writable mount of tine-dev or a dir above it in a client (network `devctl-net`)
+and refuses it for other services (unless they are in `trustedServices`). Read-only (`:ro`) is enough if the client
+only reads tine-dev, devctl works as usual then - but the client reads `.env` with all tokens too.
+
+When done, before the next `./console` - recreating the client with `./console docker:composestring` runs it too:
+
+1. `docker stop claude-code` (plain docker): the client can't change anything anymore.
+2. Check what the client changed: `git status` and `git diff` in tine-dev, including untracked files (e.g. a new
+   compose file), and what git doesn't show: `.env`, `pullup.yml` / `pullup.json`, `cli/config.yml`,
+   `data/state.json`, the symlink `tine20`, `vendor` (`rm -rf vendor && composer install`), and `.git/config` and
+   `.git/hooks` of tine-dev - git runs them on the host.
+3. Comment out the mount again and recreate the client: `eval "$(./console docker:composestring) up -d claude-code"`.
 
 **Adding a new client:** create `compose/aicoding-<client>.yml` with the client service and add
 `devctl-net` to its `networks` and the devctl MCP server to its config (plus `internal_network`/`external_network` as needed).
