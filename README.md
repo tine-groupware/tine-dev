@@ -861,6 +861,7 @@ client has its own module, so only the client you actually use is started:
 | `aicoding-opencode`     | opencode server (`opencode`)                          |
 | `githubctl`             | GitHub MCP server `githubctl` (optional, see GitHub below) |
 | `taigactl`              | Taiga MCP server `taigactl` (optional, see Taiga below) |
+| `sentryctl`             | Sentry MCP server `sentryctl` (optional, opencode only, see Sentry below) |
 
 The profile `ai` of `.pullup.yml` has them (`./console docker:up -d --profile ai`), together with one dataset that
 every `change_branch` drops and installs again (`data: {mode: single, reinstall: true}`, see "Datasets"). Or in an
@@ -904,7 +905,8 @@ before it removes the env-specific volumes. Run `docker:down` (and `scripts/fres
 **Settings and tokens** (`.env` of tine-dev):
 
 ~~~
-# shared secret between the AI clients and their MCP servers (gitlab-mcp, devctl, githubctl, taigactl), any random string
+# shared secret between the AI clients and their MCP servers (gitlab-mcp, devctl, githubctl, taigactl - not sentryctl),
+# any random string
 MCP_AUTH_TOKEN=...            # e.g. openssl rand -hex 32
 
 # gitlab-mcp: read MRs, pipelines and jobs, answer and resolve review threads, open MRs
@@ -928,6 +930,14 @@ TAIGA_PASSWORD=...
 # TAIGA_TOKEN=...                                     (instead of username / password)
 # TAIGA_API_URL=https://api.taiga.io/api/v1          (default <host of TAIGA_URL>/api/v1)
 # TAIGA_ACCESS_TAG=public-ai                          (default; only user stories with this tag are accessible)
+
+# sentryctl: Sentry issues of one organization - opencode with a private LLM only (optional, see "Sentry")
+SENTRYCTL_TOKEN=...           # own secret of opencode and sentryctl, NOT MCP_AUTH_TOKEN; e.g. openssl rand -hex 32
+SENTRY_URL=https://sentry.example.org
+SENTRY_AUTH_TOKEN=...
+SENTRY_ORG=my-org             # optional if the token sees one organization only
+# SENTRY_PROJECTS=tine,tine-client                     (default: all projects of the organization)
+# SENTRYCTL_WRITE=1                                    (default: read-only)
 
 # Claude Code: an API key, or log in interactively in the container
 # ANTHROPIC_API_KEY=...
@@ -1092,6 +1102,55 @@ wrong or missing (step 1, 3). HTTP 403 / 404 → the Taiga user is no member of 
 `TAIGA_API_URL` is wrong. `not accessible via taigactl` → the user story lacks the access tag. `docker logs taigactl`
 shows the requests.
 
+**Sentry:** `sentryctl` (repo `ai-tools/sentry-mcp`, module `sentryctl`) is an MCP server for the issues of **one**
+Sentry organization (`SENTRY_URL`, `SENTRY_ORG`, optionally only the projects `SENTRY_PROJECTS`). Read-only unless
+`SENTRYCTL_WRITE=1` (then also resolve / ignore issues and comment on them). The Sentry token stays in sentryctl.
+
+*Only for opencode with a private LLM:* Sentry events contain customer data (e-mail addresses, user names, host names,
+IPs, request data, function arguments), unfiltered. It may go to the Metaways LLM or a local one, never to a public
+LLM (Claude Code, or opencode with a public provider). So:
+
+* sentryctl is only in the network `sentryctl-net`, which only opencode joins (not in `devctl-net` /
+  `external_network`, where Claude Code is), and it has its own token `SENTRYCTL_TOKEN` that only opencode gets.
+  Claude Code has no MCP server `sentry`.
+* `configs/opencode/config/opencode.json` allows only the provider `metaways` (`enabled_providers`) and disables
+  session sharing (`"share": "disabled"`). Another private provider: add it there. A public provider: remove
+  `sentry` from that file and stop sentryctl first.
+* `.env` holds `SENTRY_AUTH_TOKEN`: while tine-dev is mounted into Claude Code (the temporary mount in
+  `compose/aicoding-claude-code.yml`), Claude Code can read it. Then keep the Sentry settings out of `.env` and export
+  them in your shell when starting sentryctl / opencode.
+* The skill `sentry` tells the client not to copy event data into commits, merge requests, issues or tests and to
+  refer to issues by their short id - review what it writes anyway.
+
+*Setup:*
+
+1. Sentry token: preferably an *internal integration* of the organization (Settings → Developer Settings → New
+   Internal Integration; Project: Read, Issue & Event: Read - Read & Write for `SENTRYCTL_WRITE` -, Organization:
+   Read), or a personal *auth token* with `org:read`, `project:read`, `event:read` (+ `event:write`). Organization
+   tokens (`sntrys_...`) can't read issues.
+2. `.env` (see "Settings and tokens"): `SENTRYCTL_TOKEN` (a new random string, not `MCP_AUTH_TOKEN`), `SENTRY_URL`,
+   `SENTRY_AUTH_TOKEN`, `SENTRY_ORG`; optional `SENTRY_PROJECTS`, `SENTRYCTL_WRITE`.
+3. your profile: add `"sentryctl"` to `composeFiles` (next to `"aicoding"` and `"aicoding-opencode"`). The image is
+   only in the gitlab registry: `docker login dockerregistry.metaways.net` (gitlab user with access to
+   `ai-tools/sentry-mcp`).
+4. `eval "$(./console docker:composestring) up -d sentryctl opencode"` - sentryctl and the clients are not recreated
+   by `./console docker:up`; the same after changing the settings.
+5. Check in opencode: the MCP server `sentry` is connected.
+
+*Tools:*
+
+| tool | does |
+|------|------|
+| `list_projects` | the accessible projects (slugs for the other tools) |
+| `list_issues` | issues of one or all projects: Sentry search (default `is:unresolved`), sort by last / first seen, events, users; 24h / 14d |
+| `get_issue` | an issue (short id, id or link) with its latest / oldest / a given event: exception, stack trace with source context, breadcrumbs, request, tags, contexts, release, user |
+| `list_events` | the events of an issue (release, environment, server, url) |
+| `update_issue`, `add_issue_comment` | (`SENTRYCTL_WRITE`) resolve (also in the next release) / unresolve / ignore, comment |
+
+*Usage:* ask opencode (skill `sentry`), e.g. `look at the unresolved sentry issues of the last 24h`, `fix sentry issue
+TINE-1A2`. *Errors:* HTTP 401 → `SENTRY_AUTH_TOKEN` wrong or expired. HTTP 403 → the token lacks a scope or access to
+the project. HTTP 404 → wrong `SENTRY_URL` / `SENTRY_ORG`. `docker logs sentryctl` shows the requests.
+
 **Task board:** the skill `board` lets the client work tasks you queue as issues in an own, private gitlab project
 (e.g. `tine20/<username>-ki-workflow`). Its issue board has one list per label: `To Do`, `In Progress`, `Feedback`,
 `Ready for Test` (case doesn't matter, e.g. `to do` works too; the client never creates labels).
@@ -1160,7 +1219,8 @@ exposed via traefik.
 1. Add your LLM provider credentials: `METAWAYS_AI_BASE_URL` + `METAWAYS_AI_API_KEY` in `.env`
    (or export them in your shell before `./console docker:up`).
    Alternatively adjust `configs/opencode/config/opencode.json` for your own LLM provider
-   (do not commit API keys to the repo).
+   (do not commit API keys to the repo; add it to `enabled_providers` - only `metaways` is allowed there, see
+   "Sentry" before adding a public provider).
 2. Add `"aicoding", "aicoding-opencode"` to `composeFiles` of your profile (`pullup.yml`, e.g. a copy of `ai`) and run `./console docker:up`.
 3. Open https://opencode.local.tine-dev.de/
    - OR run in shell:
