@@ -3,6 +3,8 @@
   "model": "metaways/qwen3.6-35b-a3b",
   "small_model": "metaways/llama-3.2-3B",
   "disabled_providers": ["openai", "gemini", "opencode"],
+  "enabled_providers": ["metaways"],
+  "share": "disabled",
   "provider": {
     "metaways": {
       "npm": "@ai-sdk/openai-compatible",
@@ -85,6 +87,14 @@
         "oauth": false,
         "headers": {
           "Authorization": "Bearer {env:MCP_AUTH_TOKEN}"
+        }
+      },
+      "sentry": {
+        "type": "remote",
+        "url": "http://sentryctl:3006/mcp",
+        "oauth": false,
+        "headers": {
+          "Authorization": "Bearer {env:SENTRYCTL_TOKEN}"
         }
       }
     }
