@@ -35,8 +35,8 @@ names or customer data in skills, docs, compose files or code.
 All skills of this repo live in one place: **`.agents/skills/<name>/SKILL.md`** (the layout of the tine repo too).
 
 - Skills of the AI coding setup: board, browser, coding, community, github, mergerequests, release,
-  security-advisories, sentry, taiga - working on tine in the clients with the devctl / gitlab-mcp / githubctl /
-  taigactl / sentryctl tools (sentryctl only in clients of a private LLM, see README "Sentry").
+  security-advisories, taiga - working on tine in the clients with the devctl / gitlab-mcp / githubctl /
+  taigactl.
 - `tine-dev-env`: working on this repo itself (stack, `./console`, images).
 
 Who reads them:
@@ -59,7 +59,7 @@ or a restart to see a new or changed skill.
 - **Agent-agnostic:** skills are read by different clients and models. Write "the agent" / "the client", not the name
   of a client; no paths or commands of one client in the instructions. What only one client has or needs goes into a
   marked note, e.g. `Claude Code: ...`, `opencode: ...`.
-- **Only what is specific to this setup:** the devctl / gitlab-mcp / githubctl / taigactl / sentryctl tools, the
+- **Only what is specific to this setup:** the devctl / gitlab-mcp / githubctl / taigactl tools, the
   limits of the clients, the stack. Project conventions (target branch, which tests to run, merge requests, failed pipelines,
   reviews) belong into the skills of the tine repo (`.agents/skills/contributing`, `review`, maintained in the
   oldest supported major branch and merged forward) - the skills here refer to them.
