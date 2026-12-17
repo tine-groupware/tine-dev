@@ -24,6 +24,12 @@ Compose commands the user runs on the host (e.g. recreating a service after a to
 `docker compose <args>` - that reads only `docker-compose.yml`, without the compose files of the profile (the
 services of `aicoding` and the other modules) and the env of `./console` (images, dataset, host paths).
 
+**tine-dev mounted writable into the client** (`/workspace/tine-dev`, for work on tine-dev itself): devctl refuses
+the tools that run `./console` (`change_branch`, `up`, `tine_console`, `data_list`, ...) and `fetch` / `push`, with an
+error naming the mount - the client could change what they run on the host. Don't work around it (e.g. via `exec`):
+the user activates changes of tine-dev after reviewing them - show the diff and the commands to run. `exec`, `ps`,
+`logs` and the `gitlab_*` tools keep working.
+
 ## Switch to a branch
 
 Always in this order, each step finished before the next:

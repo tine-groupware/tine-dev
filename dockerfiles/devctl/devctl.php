@@ -22,6 +22,15 @@ const PROJECT = 'tine20';
 // modes of the tool lang_helper => options of langHelper.php
 const LANG_HELPER_MODES = ['update' => ['-u'], 'pot' => ['--pot'], 'potmerge' => ['--pot', '--potmerge'],
     'mo' => ['--mo'], 'statistics' => ['--statistics']];
+// tools that run ./console of tine-dev, or git with the token in the checkout the symlink tine-dev/tine20 points to:
+// refused while a container can change tine-dev, see assertTineDevUnchangeable()
+const GUARDED_TOOLS = ['change_branch', 'data_list', 'data_use', 'data_drop', 'cleanup', 'up', 'restart_webpack',
+    'tine_console', 'lang_helper', 'fetch', 'push'];
+// paths of tine-dev that ./console runs (its code, the images compose builds) or reads as the definition of the stack
+// (services, mounts, trustedServices, profile): a writable mount of one of them, of a path in it or of a dir above it
+// lets a container change what devctl runs. tine-dev itself and its parents are always checked.
+const TINE_DEV_PROTECTED = ['console', 'cli', 'vendor', 'dockerfiles', 'docker-compose.yml', 'compose', '.pullup.yml',
+    'pullup.yml', 'pullup.json', '.env', 'data/state.json'];
 
 function tools(): array
 {
@@ -300,6 +309,9 @@ function langHelperArgs(array $args): string
  */
 function callTool(string $name, array $args, callable $keepalive): string
 {
+    if (in_array($name, GUARDED_TOOLS, true)) {
+        assertTineDevUnchangeable();
+    }
     // as the owner of the checkout, see asOwner()
     $console = asOwner(['./console']);
     switch ($name) {
@@ -716,6 +728,186 @@ function locked(callable $fn): string
         flock($lock, LOCK_UN);
         fclose($lock);
     }
+}
+
+/**
+ * Refuses while a running container (other than devctl) can change tine-dev. ./console runs with the docker socket,
+ * git of fetch / push with the token in the repo the symlink tine-dev/tine20 points to: a client with tine-dev mounted
+ * writable (compose/aicoding-claude-code.yml) could change the code of ./console, the compose files, pullup.yml or
+ * .env - or point tine20 to a repo with a git config of its own - and so run code on the host through devctl. While
+ * it can, only the user runs ./console, after reviewing the changes.
+ *
+ * Checked on every call, the mounts change when a container is recreated: writable bind mounts - and volumes bound to
+ * a host dir - of tine-dev, of a dir above it and of TINE_DEV_PROTECTED. Read-only mounts are fine. Fails closed: if
+ * docker doesn't answer, or devctl doesn't find its own mount of tine-dev in the answer (the paths docker reports
+ * don't match TINE_DEV_DIR, so the mounts of others would be missed too), it refuses as well.
+ */
+function assertTineDevUnchangeable(): void
+{
+    $cantCheck = 'devctl can\'t check whether a container can change tine-dev, so it doesn\'t run ./console and git: ';
+    $tineDev = normalizePath((string)getenv('TINE_DEV_DIR'));
+    if ($tineDev === '/') {
+        throw new ToolError($cantCheck . 'TINE_DEV_DIR is not set');
+    }
+    // the container id, unless compose sets a hostname
+    $self = (string)gethostname();
+    if (!preg_match('/^[0-9a-f]{12}$/', $self)) {
+        throw new ToolError($cantCheck . "its hostname '$self' isn't its container id");
+    }
+
+    // a container may be removed between ps and inspect: once more
+    for ($try = 1; ; $try++) {
+        try {
+            $ids = preg_split('/\s+/', dockerOutput(['ps', '-q', '--no-trunc']), -1, PREG_SPLIT_NO_EMPTY);
+            $containers = json_decode(dockerOutput(['inspect', '--type', 'container', ...$ids]), true);
+            break;
+        } catch (ToolError $e) {
+            if ($try === 2) {
+                throw new ToolError($cantCheck . $e->getMessage());
+            }
+        }
+    }
+    if (!is_array($containers)) {
+        throw new ToolError($cantCheck . 'unexpected answer of docker inspect');
+    }
+
+    // host dirs of the volumes bound to one (driver local, o=bind), e.g. tine20-src (the tine checkout)
+    $volumes = [];
+    foreach ($containers as $container) {
+        foreach ($container['Mounts'] ?? [] as $mount) {
+            if (($mount['Type'] ?? '') === 'volume' && !empty($mount['RW']) && ($mount['Name'] ?? '') !== '') {
+                $volumes[$mount['Name']] = null;
+            }
+        }
+    }
+    if ($volumes) {
+        try {
+            $inspected = json_decode(dockerOutput(['volume', 'inspect', ...array_keys($volumes)]), true);
+        } catch (ToolError $e) {
+            throw new ToolError($cantCheck . $e->getMessage());
+        }
+        foreach (is_array($inspected) ? $inspected : [] as $volume) {
+            $options = $volume['Options'] ?? [];
+            if (array_intersect(explode(',', (string)($options['o'] ?? '')), ['bind', 'rbind'])) {
+                $volumes[$volume['Name']] = (string)($options['device'] ?? '');
+            }
+        }
+    }
+
+    $ownMount = false;
+    $found = [];
+    foreach ($containers as $container) {
+        $isSelf = str_starts_with((string)($container['Id'] ?? ''), $self);
+        foreach ($container['Mounts'] ?? [] as $mount) {
+            if (empty($mount['RW'])) {
+                continue;
+            }
+            $source = match ($mount['Type'] ?? '') {
+                'bind' => (string)($mount['Source'] ?? ''),
+                'volume' => $volumes[$mount['Name'] ?? ''] ?? null,
+                default => null,
+            };
+            if ($source === null || $source === '' || ($exposed = tineDevExposure($source, $tineDev)) === null) {
+                continue;
+            }
+            if ($isSelf) {
+                $ownMount = $ownMount || $exposed === 'tine-dev';
+            } else {
+                $found[] = ltrim((string)($container['Name'] ?? ''), '/') . ": $source -> "
+                    . ($mount['Destination'] ?? '') . " ($exposed, writable)";
+            }
+        }
+    }
+    if (!$ownMount) {
+        throw new ToolError($cantCheck . "docker reports no writable mount of TINE_DEV_DIR ($tineDev) for devctl"
+            . ' itself, the paths don\'t match');
+    }
+    if ($found) {
+        throw new ToolError("devctl doesn't run ./console and git while a container can change tine-dev (they run with"
+            . " the docker socket and the token):\n- " . implode("\n- ", $found) . "\nAsk the user to review the changes"
+            . ' in tine-dev, then to make the mount read-only (:ro) or comment it out and recreate the container, see'
+            . ' README of tine-dev, "Working on tine-dev with a client".');
+    }
+}
+
+/**
+ * what a writable mount of the host path $source exposes of tine-dev ($tineDev: normalized), null: nothing ./console
+ * runs or reads
+ */
+function tineDevExposure(string $source, string $tineDev): ?string
+{
+    // case-insensitive file system
+    $fold = getenv('TINE_DEV_MACOS') === '1' ? 'strtolower' : fn(string $path): string => $path;
+    $tineDev = $fold($tineDev);
+    $candidates = [normalizePath($source)];
+    // Docker Desktop may report the path in its VM
+    foreach (['/host_mnt', '/run/desktop/mnt/host'] as $vmPrefix) {
+        if (str_starts_with($candidates[0], "$vmPrefix/")) {
+            $candidates[] = substr($candidates[0], strlen($vmPrefix));
+        }
+    }
+    // symlinks devctl can resolve: tine-dev and the checkout are mounted at their host paths
+    if (($real = realpath($source)) !== false) {
+        $candidates[] = normalizePath($real);
+    }
+    foreach ($candidates as $path) {
+        $path = $fold($path);
+        if (isWithin($tineDev, $path)) {
+            return $path === $tineDev ? 'tine-dev' : 'a dir above tine-dev';
+        }
+        foreach (TINE_DEV_PROTECTED as $protected) {
+            $protectedPath = $fold("$tineDev/$protected");
+            if (isWithin($protectedPath, $path) || isWithin($path, $protectedPath)) {
+                return "$protected of tine-dev";
+            }
+        }
+    }
+    return null;
+}
+
+/**
+ * absolute path without ., .., // and trailing /, without resolving symlinks
+ */
+function normalizePath(string $path): string
+{
+    $parts = [];
+    foreach (explode('/', $path) as $part) {
+        if ($part === '..') {
+            array_pop($parts);
+        } elseif ($part !== '' && $part !== '.') {
+            $parts[] = $part;
+        }
+    }
+    return '/' . implode('/', $parts);
+}
+
+/**
+ * $path is $dir or below it (both normalized)
+ */
+function isWithin(string $path, string $dir): bool
+{
+    return $path === $dir || $dir === '/' || str_starts_with($path, "$dir/");
+}
+
+/**
+ * stdout of a docker cli command (no shell)
+ */
+function dockerOutput(array $args): string
+{
+    $proc = proc_open(['docker', ...$args], [0 => ['file', '/dev/null', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
+        $pipes);
+    if (!is_resource($proc)) {
+        throw new ToolError('failed to start docker');
+    }
+    $out = (string)stream_get_contents($pipes[1]);
+    $err = (string)stream_get_contents($pipes[2]);
+    fclose($pipes[1]);
+    fclose($pipes[2]);
+    $code = proc_close($proc);
+    if ($code !== 0) {
+        throw new ToolError("docker {$args[0]} failed ($code): " . substr(trim($err), 0, 500));
+    }
+    return $out;
 }
 
 /**

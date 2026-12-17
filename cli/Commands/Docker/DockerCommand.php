@@ -695,6 +695,10 @@ class DockerCommand extends BaseCommand
      * - missing directories of SRC_VOLUME sub paths are created (bind mounts did that on their own)
      * - docker socket, privileged mode, capabilities, devices and host namespaces only for trusted services
      *   (pullup.yml / pullup.json "trustedServices", default: traefik, devctl)
+     * - tine-dev and the dirs above it only read-only for untrusted services: a service writing there changes
+     *   ./console and the compose files. AI coding clients (network devctl-net) only get a warning - the user enables
+     *   such a mount on purpose, and devctl refuses ./console and git meanwhile (README "Working on tine-dev with a
+     *   client"). A net for a wrong config, no protection against a client that can write tine-dev.
      */
     public function assertSafeMounts(ConsoleStyle $io): void
     {
@@ -714,8 +718,10 @@ class DockerCommand extends BaseCommand
         $conf = $this->getComposeConf();
         $trusted = $conf['trustedServices'] ?? ['traefik', 'devctl'];
         $root = $this->getSrcRoot();
+        $tineDev = (string)realpath($this->baseDir);
         $volumes = $config['volumes'] ?? [];
         $errors = [];
+        $warnings = [];
 
         foreach ($config['services'] as $service => $def) {
             $isTrusted = in_array($service, $trusted, true);
@@ -731,6 +737,18 @@ class DockerCommand extends BaseCommand
                     }
                     if (!$isTrusted && preg_match('#(^|/)docker\.sock$#', $resolved)) {
                         $errors[] = "$service: docker socket mount, add the service to trustedServices (pullup.yml / pullup.json)";
+                    }
+                    $aboveTineDev = $resolved === '/' || str_starts_with("$tineDev/", rtrim($resolved, '/') . '/');
+                    if (!$isTrusted && !($mount['read_only'] ?? false) && $aboveTineDev) {
+                        if (array_key_exists('devctl-net', $def['networks'] ?? [])) {
+                            $warnings[] = "$service: $source is writable, the client can change tine-dev - devctl"
+                                . ' doesn\'t run ./console and git meanwhile. Review the changes in tine-dev before'
+                                . ' the next ./console (README "Working on tine-dev with a client").';
+                        } else {
+                            $errors[] = "$service: writable bind mount of $source (" . ($resolved ?: '/') . '), tine-dev'
+                                . ' or a dir above it - append :ro, or add the service to trustedServices (pullup.yml /'
+                                . ' pullup.json)';
+                        }
                     }
                 } elseif ($type === 'volume' && ($volumes[$source]['name'] ?? '') === self::SRC_VOLUME) {
                     $subPath = $mount['volume']['subpath'] ?? '';
@@ -755,6 +773,9 @@ class DockerCommand extends BaseCommand
             }
         }
 
+        if ($warnings) {
+            $io->warning($warnings);
+        }
         if ($errors) {
             $io->error(array_merge(['unsafe compose config:'], $errors));
             exit(1);
