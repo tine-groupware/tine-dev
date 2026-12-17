@@ -5,6 +5,7 @@
   },
   "permissions": {
     "deny": [
+      "Read(./.env)",
       "Read(./secrets/**)",
       "Read(./tine20/scripts/sql/**)",
       "Read(./tine20/tests/tine20/Felamimail/files/**)",
