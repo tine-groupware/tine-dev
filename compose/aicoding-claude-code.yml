@@ -53,11 +53,14 @@ services:
       # (eval "$(./console docker:composestring) up -d claude-code"). Writable, it removes the separation: ./console
       # and the compose files run with docker access on the host, the client could change them and with that run
       # code on the host (incl. making the mount permanent). So while it is writable, devctl refuses the tools that
-      # run ./console and fetch / push - only you run ./console. Append :ro if the client only needs to read it (it
-      # reads .env with the tokens then, too). When done: docker stop claude-code, review the changes in tine-dev
-      # (README "Working on tine-dev with a client"), comment the mount out again and recreate the client. Never
-      # commit it uncommented.
+      # run ./console and fetch / push - only you run ./console. Append :ro if the client only needs to read it.
+      # When done: docker stop claude-code, review the changes in tine-dev (README "Working on tine-dev with a
+      # client"), comment the mount out again and recreate the client. Never commit it uncommented.
       #- "${TINE_DEV_DIR}:/workspace/tine-dev"
+      # .env holds the tokens the client must not see (devctl, gitlab-mcp, ...): hidden behind a placeholder, also
+      # while tine-dev is mounted. Always active, so it can't be forgotten; without the mount above it is the only
+      # file in /workspace/tine-dev.
+      - ./configs/aicoding/env-hidden:/workspace/tine-dev/.env:ro
       - "${TINE20_DIR}:/workspace/tine20"
       # Git config, hooks etc. read-only: they run code with git on the host (your shell, IDE, ./console).
       # Every path on the way to them is a mount point as well, mount points can't be renamed or replaced.

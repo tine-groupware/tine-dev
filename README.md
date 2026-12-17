@@ -907,7 +907,8 @@ There is no devctl tool for `docker:down`, and `./console docker:down` refuses t
 (`DEVCTL_SKIP_SERVICES` is set): `compose down` would stop and remove devctl itself, killing `./console`
 before it removes the env-specific volumes. Run `docker:down` (and `scripts/fresh-dev.sh`) on the host.
 
-**Settings and tokens** (`.env` of tine-dev):
+**Settings and tokens** (`.env` of tine-dev; the clients never read it - they get their own settings via their
+environment, and a placeholder hides `.env` from them, see "Working on tine-dev with a client"):
 
 ~~~
 # shared secret between the AI clients and their MCP servers (gitlab-mcp, devctl, githubctl, taigactl),
@@ -1148,8 +1149,9 @@ git (and shell prompts showing git status) in a sub dir uses the nearest `.git`,
 `tine20/Foo/.git` or the composer source installs in `tine20/vendor/*/.git`; check `git rev-parse
 --show-toplevel` before running git in sub dirs, and don't register vendor repos in your IDE.
 
-**Working on tine-dev with a client:** the clients don't see tine-dev. For work on tine-dev itself uncomment the
-mount `${TINE_DEV_DIR}:/workspace/tine-dev` in `compose/aicoding-claude-code.yml` temporarily and recreate the client
+**Working on tine-dev with a client:** the clients don't see tine-dev (opencode only its skills and memory files). For
+work on tine-dev itself uncomment the mount `${TINE_DEV_DIR}:/workspace/tine-dev` in `compose/aicoding-claude-code.yml`
+(opencode: `./:/tine-dev` in `compose/aicoding-opencode.yml`) temporarily and recreate the client
 (`eval "$(./console docker:composestring) up -d claude-code"`). Writable, it removes the separation: `./console` (its
 code, the compose files, `pullup.yml`, `.env`) runs with the docker socket, a change there runs code on the host.
 So while a container other than devctl has tine-dev, a dir above it (e.g. your home dir) or a path `./console` runs or
@@ -1165,11 +1167,16 @@ with an error naming the container and the mount (checked on every call, also vo
 `ps`, `logs` and the `gitlab_*` tools keep working. Only you run `./console` meanwhile, after looking at the changes.
 `./console docker:up` warns about a writable mount of tine-dev or a dir above it in a client (network `devctl-net`)
 and refuses it for other services (unless they are in `trustedServices`). Read-only (`:ro`) is enough if the client
-only reads tine-dev, devctl works as usual then - but the client reads `.env` with all tokens too.
+only reads tine-dev, devctl works as usual then.
+
+`.env` stays hidden either way: both client modules always mount the placeholder `configs/aicoding/env-hidden` over
+it, read-only - the client can neither read the tokens nor change them. Everything else in tine-dev is visible with
+the mount, also read-only: e.g. `claude-data` (credentials and sessions of Claude Code), `data` (security reports),
+local files of yours.
 
 When done, before the next `./console` - recreating the client with `./console docker:composestring` runs it too:
 
-1. `docker stop claude-code` (plain docker): the client can't change anything anymore.
+1. `docker stop claude-code` (or `opencode`, plain docker): the client can't change anything anymore.
 2. Check what the client changed: `git status` and `git diff` in tine-dev, including untracked files (e.g. a new
    compose file), and what git doesn't show: `.env`, `pullup.yml` / `pullup.json`, `cli/config.yml`,
    `data/state.json`, the symlink `tine20`, `vendor` (`rm -rf vendor && composer install`), and `.git/config` and
@@ -1209,9 +1216,11 @@ exposed via traefik.
    container, `opencode --server http://localhost:4096` picks it up from the environment
    automatically.
 5. [browser] add project "tine20" via "+" button and adding the dir "/tine20"
-   (your Tine checkout, writable; the tine-dev repo is mounted read-only at `/tine-dev`).
+   (your Tine checkout, writable). Of tine-dev opencode only sees, read-only, the skills (`/tine-dev/.agents/skills`)
+   and the files of the memory (7., 8.); to let it read or work on all of tine-dev, see "Working on tine-dev with a
+   client".
 6. The repo bundles a skill with environment context:
-   `.agents/skills/tine-dev-env/SKILL.md` (in the container: `/tine-dev/.agents/...`).
+   `.agents/skills/tine-dev-env/SKILL.md` (in the container: `/tine-dev/.agents/skills/...`).
 7. Runtime data in `opencode-data` (gitignored, like `claude-data` of claude-code), kept across recreations of the
    container: `share` (`~/.local/share/opencode`: sessions, auth, snapshots) and `state` (`~/.local/state/opencode`:
    prompt history, selected model). It may hold Sentry data - never mount it into another client.
@@ -1219,8 +1228,9 @@ exposed via traefik.
    (`/workspace/memory` in the container) - one file per fact and the index `MEMORY.md`. The rules
    (`configs/opencode/memory.md`) and the index are loaded into every session (`instructions` in
    `configs/opencode/config/opencode.json`), the files on demand. Ask e.g. `remember that ...`; review or delete the
-   files there like any notes. opencode also reads the memory of Claude Code (`claude-data`, read-only via
-   `/tine-dev`), not the other way round - opencode may see Sentry data, Claude Code must not.
+   files there like any notes. opencode also reads the memory of Claude Code (only its memory dirs of
+   `claude-data`, read-only at `/tine-dev/claude-data/projects/*/memory`), not the other way round - opencode may see
+   Sentry data, Claude Code must not.
 
 You can also run opencode directly on your host in this repo — `AGENTS.md` and the skill above
 provide the environment context.
@@ -1247,7 +1257,8 @@ Sessions run as `node` (with the uid/gid of the owner of the checkout), never us
 Paths in the container:
 
 - `/workspace/tine20` — your Tine checkout (writable, work and commit here; git config, hooks etc. read-only)
-- no `/workspace/tine-dev` and no docker: the stack is controlled via the devctl MCP server (see above)
+- no tine-dev and no docker: the stack is controlled via the devctl MCP server (see above). `/workspace/tine-dev`
+  only holds the placeholder for `.env`, unless you mount tine-dev (see "Working on tine-dev with a client")
 
 # E2E Monitor
 

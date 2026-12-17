@@ -30,7 +30,21 @@ services:
       # sentryctl (compose/sentryctl.yml): only opencode joins it - Sentry data only for its private LLM
       - sentryctl-net
     volumes:
-      - ./:/tine-dev:ro
+      # Of tine-dev only what opencode needs, not all of it: read-only doesn't keep opencode from reading .env (the
+      # tokens of devctl, gitlab-mcp, ...), claude-data (credentials and sessions of Claude Code) or data (e.g.
+      # security reports). The skills ("skills" in configs/opencode/config/opencode.json), the rules of its memory and
+      # the memory of Claude Code - only its memory dirs ("instructions"). A missing memory dir is created by docker
+      # (owned by root on Linux), claude-code gives it to node when it starts.
+      - ./.agents/skills:/tine-dev/.agents/skills:ro
+      - ./configs/opencode/memory.md:/tine-dev/configs/opencode/memory.md:ro
+      - ./claude-data/projects/-workspace/memory:/tine-dev/claude-data/projects/-workspace/memory:ro
+      - ./claude-data/projects/-workspace-tine20/memory:/tine-dev/claude-data/projects/-workspace-tine20/memory:ro
+      # To let opencode read or work on tine-dev itself, uncomment the mount below TEMPORARILY (:ro to read it) and
+      # recreate opencode, see the comment of the same mount in compose/aicoding-claude-code.yml and README "Working on
+      # tine-dev with a client". Never commit it uncommented.
+      #- ./:/tine-dev:ro
+      # .env stays hidden behind a placeholder, also while tine-dev is mounted (always active, so it can't be forgotten)
+      - ./configs/aicoding/env-hidden:/tine-dev/.env:ro
       - ./tine20:/tine20:rw
       - ./configs/opencode/config/opencode.json:/home/node/.config/opencode/opencode.json:ro
       - ./configs/aicoding/run-as-checkout-owner.sh:/etc/tine-dev/run-as-checkout-owner.sh:ro
