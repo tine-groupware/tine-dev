@@ -401,6 +401,10 @@ in that Chrome instance), see the client skill `browser`.
 The `docs` compose module serves the tine docs (`tine20/docs`, MkDocs with live reload) at
 https://docs.local.tine-dev.de/. See `tine20/docs/developers/mkdocs.md`.
 
+It runs as uid 1000 (like `webpack`). Files an older setup created as root in the checkout (`docs/assets/icons`,
+`docs/users/manual/index.md`, `docs/hooks/__pycache__`, all git-ignored) block its hooks - hand them over once:
+`docker run --rm -v "$PWD/tine20:/docs" alpine chown -R 1000:1000 /docs/docs`
+
 ## Adding a compose module
 
 Create `compose/<name>.yml` (see the existing files), add `"<name>"` to `composeFiles` of your profile in `pullup.yml`,

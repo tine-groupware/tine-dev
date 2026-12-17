@@ -2,6 +2,8 @@ services:
   mkdocs:
     image: ghcr.io/tine-groupware/tine-dev/mkdocs:1${IMAGE_SUFFIX}
     restart: unless-stopped
+    # its hooks write into the checkout (docs/assets/icons, docs/users/manual/index.md, docs/hooks/__pycache__): not as root
+    user: "1000:1000"
     volumes:
       - ./tine20:/docs
     tmpfs:
