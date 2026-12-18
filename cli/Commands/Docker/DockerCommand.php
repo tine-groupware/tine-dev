@@ -390,16 +390,18 @@ class DockerCommand extends BaseCommand
     }
 
     /**
-     * empties the logs for the AI coding clients (compose/aicoding.yml) after the web container was (re)started:
-     * they would grow without limit on log level DEBUG. Creates them as tine20: whoever creates a log file first
-     * owns it, and tine CLI commands run as root partly (tine20_install, exec), php-fpm runs as tine20.
+     * empties the logs in the volume tine20-logs of the AI coding clients (compose/aicoding.yml) after the web
+     * container was (re)started: they would grow without limit on log level DEBUG - also the plain tine log
+     * tine20.log, which lives in the volume as well (several GB after a day of test runs fill the docker disk).
+     * Creates them as tine20: whoever creates a log file first owns it, and tine CLI commands run as root partly
+     * (tine20_install, exec), php-fpm runs as tine20.
      */
     public function prepareAiLogs(ConsoleStyle $io): void
     {
         if (!$this->active('aicoding')) {
             return;
         }
-        $files = '/var/log/tine20/tine20.jsonl /var/log/tine20/php_errors.log';
+        $files = '/var/log/tine20/tine20.log /var/log/tine20/tine20.jsonl /var/log/tine20/php_errors.log';
         passthru($this->getComposeString() . ' exec -T web sh -c '
             . escapeshellarg("for f in $files; do : > \$f && chown tine20:tine20 \$f; done"), $result_code);
         if (0 !== $result_code) {
