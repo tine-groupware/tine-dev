@@ -954,6 +954,8 @@ TAIGA_PASSWORD=...
 # TAIGA_TOKEN=...                                     (instead of username / password)
 # TAIGA_API_URL=https://api.taiga.io/api/v1          (default <host of TAIGA_URL>/api/v1)
 # TAIGA_ACCESS_TAG=public-ai                          (default; only user stories with this tag are accessible)
+# and / or several projects (instances, also on other Taiga servers): JSON on one line, in single quotes, see Taiga
+# TAIGA_INSTANCES='{"intern": {"url": "https://taiga.example.org/project/foo", "username": "...", "password": "..."}}'
 
 # Claude Code: an API key, or log in interactively in the container
 # ANTHROPIC_API_KEY=...
@@ -1080,15 +1082,16 @@ published advisories of the release, with credits) and Discussion above the gene
 lacks a permission (releases: Contents), or (advisories) your account lacks the role. `docker logs githubctl` shows
 the requests.
 
-**Taiga:** `taigactl` (repo `ai-tools/taiga-mcp`, module `taigactl`) is an MCP server for the user stories of **one**
-Taiga project, given by its URL (`TAIGA_URL`, e.g. `https://taiga.example.org/project/my-project` - the tools take no
-project). Clients reach it as MCP server `taiga` at `http://taigactl:3005/mcp` (`Authorization: Bearer
-${MCP_AUTH_TOKEN}`, only in `devctl-net`). The Taiga credentials stay in taigactl, the client never sees them.
+**Taiga:** `taigactl` (repo `ai-tools/taiga-mcp`, module `taigactl`) is an MCP server for the user stories of Taiga
+projects. Each project is an **instance**, given by its URL (e.g. `https://taiga.example.org/project/my-project` - the
+tools take no project): one (`TAIGA_URL`, ...) and / or several (`TAIGA_INSTANCES`), also on different Taiga servers.
+Clients reach it as MCP server `taiga` at `http://taigactl:3005/mcp` (`Authorization: Bearer ${MCP_AUTH_TOKEN}`, only
+in `devctl-net`). The Taiga credentials stay in taigactl, the client never sees them.
 
-*Access control:* the client only gets user stories tagged `public-ai` (`TAIGA_ACCESS_TAG`): only these are listed,
-read, changed or commented, user stories it creates get the tag, and it can't remove the tag. To hand a user story to
-the client, add the tag in Taiga; remove it to take the story away again. taigactl enforces this, whatever the Taiga
-user may do in Taiga.
+*Access control:* the client only gets user stories tagged `public-ai` (`TAIGA_ACCESS_TAG`, per instance
+`access_tag`): only these are listed, read, changed or commented, user stories it creates get the tag, and it can't
+remove the tag. To hand a user story to the client, add the tag in Taiga; remove it to take the story away again.
+taigactl enforces this, whatever the Taiga user may do in Taiga.
 
 *Setup:*
 
@@ -1097,13 +1100,22 @@ user may do in Taiga.
    Preferably a separate Taiga user that is only member of this project. The API is expected at
    `<host of TAIGA_URL>/api/v1`; otherwise set `TAIGA_API_URL` (taiga.io: `https://api.taiga.io/api/v1`).
    Another access tag than `public-ai`: `TAIGA_ACCESS_TAG`.
-2. `pullup.json`: add `"taigactl"` to `composeFiles` (next to `"aicoding"` and a client module). The image is only in
-   the gitlab registry: `docker login dockerregistry.metaways.net` (gitlab user with access to `ai-tools/taiga-mcp`).
+   *Several projects:* `TAIGA_INSTANCES`, a JSON object on **one line** in single quotes (nothing in it is
+   substituted then, e.g. a `$` of a password), instance name => the same settings: `url` (required), `api_url`,
+   `username` / `password` or `token`, `access_tag`. Names: `a-z`, `0-9`, `-`, at most 20 characters. `TAIGA_URL`
+   can stay - that is the instance `default`.
+   ~~~
+   TAIGA_INSTANCES='{"intern": {"url": "https://taiga.example.org/project/foo", "username": "...", "password": "..."}, "customer": {"url": "https://tree.taiga.io/project/bar", "api_url": "https://api.taiga.io/api/v1", "token": "..."}}'
+   ~~~
+2. `pullup.yml`: add `taigactl` to the `composeFiles` of your profile (next to `aicoding` and a client module). The
+   image is only in the gitlab registry: `docker login dockerregistry.metaways.net` (gitlab user with access to
+   `ai-tools/taiga-mcp`).
 3. `eval "$(./console docker:composestring) up -d taigactl claude-code"` - taigactl and the clients are not
    recreated by `./console docker:up`; the same after changing the settings.
 4. Check in Claude Code: `/mcp` lists `taiga` as connected.
 
-*Tools:*
+*Tools* (per instance; with several instances they are prefixed with it: `intern_get_user_story`, ... - the target is
+part of the tool name, the descriptions name project and host):
 
 | tool | does |
 |------|------|
@@ -1112,11 +1124,15 @@ user may do in Taiga.
 | `create_user_story`, `update_user_story` | create / change user stories (subject, description, status, assignee, sprint, tags; update optionally with a comment) |
 | `add_user_story_comment` | comment on a user story |
 
+One MCP server per instance instead (e.g. own permission rules): `http://taigactl:3005/mcp/<instance>` serves one
+instance with the plain tool names (`/mcp/default`: the one of `TAIGA_URL`) - as own entries of the client, not in
+`configs/claude/mcp.json` (shared by everyone).
+
 Deleting is not possible with taigactl. *Usage:* just ask the client (skill `taiga`), e.g. `create a user story for
 ...`, `move #12 to "Ready for test" and comment the MR link`. *Errors:* `Taiga login failed` / HTTP 401 → credentials
-wrong or missing (step 1, 3). HTTP 403 / 404 → the Taiga user is no member of the project, or `TAIGA_URL` /
-`TAIGA_API_URL` is wrong. `not accessible via taigactl` → the user story lacks the access tag. `docker logs taigactl`
-shows the requests.
+wrong or missing (step 1, 3). HTTP 403 / 404 → the Taiga user is no member of the project, or the URL / API URL is
+wrong. `not accessible via taigactl` → the user story lacks the access tag. `TAIGA_INSTANCES: ...` → the JSON is
+invalid (the message says what, without passwords and tokens). `docker logs taigactl` shows the requests.
 
 **Task board:** the skill `board` lets the client work tasks you queue as issues in an own, private gitlab project
 (e.g. `tine20/<username>-ki-workflow`). Its issue board has one list per label: `To Do`, `In Progress`, `Feedback`,

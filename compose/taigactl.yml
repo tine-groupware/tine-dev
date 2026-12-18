@@ -1,7 +1,7 @@
-# Taiga user stories of one project (TAIGA_URL, e.g. https://taiga.example.org/project/my-project), see
-# taigactl.php of repo ai-tools/taiga-mcp. The credentials (TAIGA_USERNAME / TAIGA_PASSWORD or TAIGA_TOKEN of .env, see
+# Taiga user stories of one or several projects (instances), see README.md of repo ai-tools/taiga-mcp: one project
+# (TAIGA_URL, ...) and / or several (TAIGA_INSTANCES), also on different Taiga servers. The credentials (.env, see
 # README "Settings and tokens") stay here, clients get http://taigactl:3005/mcp with
-# "Authorization: Bearer ${MCP_AUTH_TOKEN}".
+# "Authorization: Bearer ${MCP_AUTH_TOKEN}" - with several instances the tools are prefixed with the instance.
 
 services:
   taigactl:
@@ -10,7 +10,7 @@ services:
     # image: ghcr.io/tine-groupware/tine-dev/taigactl:1.1.0
     ### repo ai-tools/taiga-mcp, built by its CI (tag taiga-mcp-image-<version>), gitlab registry only (docker login)
     # might make this public later
-    image: dockerregistry.metaways.net/ai-tools/taiga-mcp/taiga-mcp:1.2.0
+    image: dockerregistry.metaways.net/ai-tools/taiga-mcp/taiga-mcp:1.3.0
     container_name: taigactl
     restart: unless-stopped
     environment:
@@ -23,6 +23,8 @@ services:
       TAIGA_TOKEN: "${TAIGA_TOKEN:-}"
       # only user stories with this tag are accessible (default "public-ai")
       TAIGA_ACCESS_TAG: "${TAIGA_ACCESS_TAG:-}"
+      # several instances: JSON object, name => {url, api_url, username, password, token, access_tag}, one line
+      TAIGA_INSTANCES: "${TAIGA_INSTANCES:-}"
     networks:
       - devctl-net
       # the Taiga server
