@@ -1,0 +1,55 @@
+# Operaton - the BPMN engine of the process app (Processes), a fork of Camunda 7 (Apache 2.0), see
+# README "Process engine (Operaton)":
+# - REST API for tine: http://operaton:8080/engine-rest (Swagger UI: /swaggerui/index.html)
+# - Cockpit, Tasklist, Admin: https://operaton.local.tine-dev.de/operaton/app/ (demo / demo)
+# - database "operaton" in the db container (created by operaton-db-init): it lives and dies with the tine DB,
+#   ./console docker:down wipes both
+# - web: the engine config of tine (configs/operaton/processes.inc.php) and the worker of the process app, which
+#   fetches the external tasks of the engine (supervisor program processes-worker, configs/operaton)
+services:
+  operaton-db-init:
+    image: mariadb:11.8
+    restart: "no"
+    depends_on:
+      - db
+    environment:
+      MYSQL_ROOT_PASSWORD: "${MYSQL_ROOT_PASSWORD:-root}"
+      MYSQL_USER: "${MYSQL_USER:-tine20}"
+    entrypoint: ["sh", "-c"]
+    command:
+      - >-
+        for i in $$(seq 1 60); do
+        mariadb -h db -uroot -p"$$MYSQL_ROOT_PASSWORD" -e "CREATE DATABASE IF NOT EXISTS operaton;
+        GRANT ALL ON operaton.* TO '$$MYSQL_USER'@'%'" && exit 0; sleep 2;
+        done; exit 1
+    networks:
+      - internal_network
+
+  operaton:
+    image: operaton/operaton:2.2.2
+    # without the invoice example
+    command: ["./operaton.sh", "--webapps", "--rest", "--swaggerui"]
+    restart: unless-stopped
+    depends_on:
+      operaton-db-init:
+        condition: service_completed_successfully
+    environment:
+      DB_DRIVER: com.mysql.cj.jdbc.Driver
+      DB_URL: "jdbc:mysql://db:3306/operaton?sessionVariables=transaction_isolation='READ-COMMITTED'"
+      DB_USERNAME: "${MYSQL_USER:-tine20}"
+      DB_PASSWORD: "${MYSQL_PASSWORD:-tine20pw}"
+      WAIT_FOR: db:3306
+    networks:
+      - internal_network
+      - external_network
+    labels:
+      - traefik.enable=true
+      - traefik.http.routers.operaton.rule=Host(`operaton.${DOMAIN_SUFFIX:-local.tine-dev.de}`)
+      - traefik.http.routers.operaton.entrypoints=websecure
+      - traefik.http.routers.operaton.tls=true
+      - traefik.http.services.operaton.loadbalancer.server.port=8080
+
+  web:
+    volumes:
+      - ./configs/operaton/processes.inc.php:/etc/tine20/conf.d/processes.inc.php:ro
+      - ./configs/operaton/processes-worker.ini:/etc/supervisor/conf.d/processes-worker.ini:ro
