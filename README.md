@@ -192,6 +192,7 @@ see "pullup.yml"; dev defaults in the profile `default` of `.pullup.yml`):
 | `docservice`, `onlyoffice` | `document-preview`, `documentserver` | document previews, office editing |
 | `ldap`, `samba-ad` | `ldap`, `samba` | user backends instead of the SQL accounts (`pla` adds phpLDAPadmin) |
 | `broadcasthub`, `matrix`, `sso` | ... | live updates, chat, SSO/OIDC test server |
+| `operaton`  | `operaton`, (`web`) | BPMN engine of the process app (Processes) and its worker in `web`, see "Process engine (Operaton)" |
 | `aicoding`  | `devctl`, `gitlab-mcp` | infrastructure for AI coding clients (`aicoding-claude-code`, `aicoding-opencode`), see "AI coding clients" |
 | `build`, `src-volumes` | (`web`) | prod-sim image vs. dev mounts, see "Simulated production environment" |
 
@@ -406,6 +407,23 @@ https://docs.local.tine-dev.de/. See `tine20/docs/developers/mkdocs.md`.
 It runs as uid 1000 (like `webpack`). Files an older setup created as root in the checkout (`docs/assets/icons`,
 `docs/users/manual/index.md`, `docs/hooks/__pycache__`, all git-ignored) block its hooks - hand them over once:
 `docker run --rm -v "$PWD/tine20:/docs" alpine chown -R 1000:1000 /docs/docs`
+
+## Process engine (Operaton)
+
+The `operaton` compose module runs [Operaton](https://operaton.org) (BPMN engine, fork of Camunda 7, Apache 2.0) for
+the process app (Processes): tine deploys the published processes there, starts their instances and does the user and
+service activities of tine (external tasks).
+
+| what | where |
+|------|-------|
+| REST API (for tine) | `http://operaton:8080/engine-rest` in the stack, Swagger UI at `/swaggerui/index.html` |
+| Cockpit, Tasklist, Admin | https://operaton.local.tine-dev.de/operaton/app/ (`demo` / `demo`) |
+| database | `operaton` in the `db` container (created by `operaton-db-init`), wiped with the tine DB by `docker:down` |
+| config of tine | `configs/operaton/processes.inc.php` (`Processes` → `engine`: type, url) |
+| worker | supervisor program `processes-worker` in `web` (`configs/operaton/processes-worker.ini`): runs `Processes.runWorker` - in production the scheduler of tine does it every minute, the dev image has no cron job for tine |
+
+All connections go from tine to the engine. Each tine installation (dataset) is a tenant of its own in the engine, so
+the datasets of the stack don't see each other's processes; a reinstalled dataset starts with a new tenant.
 
 ## Adding a compose module
 
