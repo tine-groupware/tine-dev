@@ -1,0 +1,3 @@
+# Placeholder: the .env of tine-dev (the tokens of devctl, gitlab-mcp, githubctl, ...) is hidden from the AI coding
+# clients - this file is mounted read-only over it, see compose/aicoding-claude-code.yml and
+# compose/aicoding-opencode.yml. The client gets its own settings via its environment.
