@@ -18,12 +18,14 @@ services:
       TAIGA_URL: "${TAIGA_URL:-}"
       # default <TAIGA_URL host>/api/v1, e.g. https://api.taiga.io/api/v1 for tree.taiga.io
       TAIGA_API_URL: "${TAIGA_API_URL:-}"
+      # agent token of taiga-auth (tgat_..., Taiga: user settings > Access tokens) - the default
+      TAIGA_TOKEN: "${TAIGA_TOKEN:-}"
+      # instead of the token: a Taiga without taiga-auth
       TAIGA_USERNAME: "${TAIGA_USERNAME:-}"
       TAIGA_PASSWORD: "${TAIGA_PASSWORD:-}"
-      TAIGA_TOKEN: "${TAIGA_TOKEN:-}"
       # only user stories with this tag are accessible (default "public-ai")
       TAIGA_ACCESS_TAG: "${TAIGA_ACCESS_TAG:-}"
-      # several instances: JSON object, name => {url, api_url, username, password, token, access_tag}, one line
+      # several instances: JSON object, name => {url, api_url, token, username, password, access_tag}, one line
       TAIGA_INSTANCES: "${TAIGA_INSTANCES:-}"
     networks:
       - devctl-net

@@ -949,13 +949,13 @@ GITHUB_TOKEN=...
 
 # taigactl: Taiga user stories of one project (optional)
 TAIGA_URL=https://taiga.example.org/project/my-project
-TAIGA_USERNAME=...
-TAIGA_PASSWORD=...
-# TAIGA_TOKEN=...                                     (instead of username / password)
+TAIGA_TOKEN=tgat_...                                  # agent token of taiga-auth, see Taiga
+# TAIGA_USERNAME=...                                  (instead of the token: a Taiga without taiga-auth)
+# TAIGA_PASSWORD=...
 # TAIGA_API_URL=https://api.taiga.io/api/v1          (default <host of TAIGA_URL>/api/v1)
 # TAIGA_ACCESS_TAG=public-ai                          (default; only user stories with this tag are accessible)
 # and / or several projects (instances, also on other Taiga servers): JSON on one line, in single quotes, see Taiga
-# TAIGA_INSTANCES='{"intern": {"url": "https://taiga.example.org/project/foo", "username": "...", "password": "..."}}'
+# TAIGA_INSTANCES='{"intern": {"url": "https://taiga.example.org/project/foo", "token": "tgat_..."}}'
 
 # Claude Code: an API key, or log in interactively in the container
 # ANTHROPIC_API_KEY=...
@@ -1096,16 +1096,24 @@ taigactl enforces this, whatever the Taiga user may do in Taiga.
 *Setup:*
 
 1. `.env`: `TAIGA_URL` (the project URL as shown in the browser) and the Taiga user the client acts as:
-   `TAIGA_USERNAME` / `TAIGA_PASSWORD` (taigactl logs in and renews the token itself), or a fixed `TAIGA_TOKEN`.
-   Preferably a separate Taiga user that is only member of this project. The API is expected at
-   `<host of TAIGA_URL>/api/v1`; otherwise set `TAIGA_API_URL` (taiga.io: `https://api.taiga.io/api/v1`).
-   Another access tag than `public-ai`: `TAIGA_ACCESS_TAG`.
+   * `TAIGA_TOKEN` (default): an agent token of [taiga-auth](https://github.com/ecclesias-de/taiga-auth) - in Taiga:
+     user settings → **Access tokens** → *Create new token*: *For* your twin "<name> (Agent)" (the history of Taiga
+     shows that an agent made the change; an admin creates the twin and adds it to the project with the role
+     "Agent"), *Permission* **read and write** (read only: listing and reading only), *Valid for* at most 90 days.
+     The token (`tgat_...`) is shown only once - put it into `.env` right away. Expired or revoked: the tools answer
+     HTTP 401 - create a new one, then step 3.
+   * without taiga-auth: `TAIGA_USERNAME` / `TAIGA_PASSWORD` of a separate Taiga user that is only member of this
+     project (taigactl logs in and renews the login itself). If `TAIGA_TOKEN` is set too, the token is used.
+
+   The API is expected at `<host of TAIGA_URL>/api/v1`; otherwise set `TAIGA_API_URL` (taiga.io:
+   `https://api.taiga.io/api/v1`). Another access tag than `public-ai`: `TAIGA_ACCESS_TAG`.
    *Several projects:* `TAIGA_INSTANCES`, a JSON object on **one line** in single quotes (nothing in it is
    substituted then, e.g. a `$` of a password), instance name => the same settings: `url` (required), `api_url`,
-   `username` / `password` or `token`, `access_tag`. Names: `a-z`, `0-9`, `-`, at most 20 characters. `TAIGA_URL`
-   can stay - that is the instance `default`.
+   `token` (or `username` / `password`), `access_tag`. Names: `a-z`, `0-9`, `-`, at most 20 characters. `TAIGA_URL`
+   can stay - that is the instance `default`. One token works for all projects of its Taiga server the twin is
+   member of.
    ~~~
-   TAIGA_INSTANCES='{"intern": {"url": "https://taiga.example.org/project/foo", "username": "...", "password": "..."}, "customer": {"url": "https://tree.taiga.io/project/bar", "api_url": "https://api.taiga.io/api/v1", "token": "..."}}'
+   TAIGA_INSTANCES='{"intern": {"url": "https://taiga.example.org/project/foo", "token": "tgat_..."}, "customer": {"url": "https://tree.taiga.io/project/bar", "api_url": "https://api.taiga.io/api/v1", "username": "...", "password": "..."}}'
    ~~~
 2. `pullup.yml`: add `taigactl` to the `composeFiles` of your profile (next to `aicoding` and a client module). The
    image is only in the gitlab registry: `docker login dockerregistry.metaways.net` (gitlab user with access to
@@ -1129,10 +1137,12 @@ instance with the plain tool names (`/mcp/default`: the one of `TAIGA_URL`) - as
 `configs/claude/mcp.json` (shared by everyone).
 
 Deleting is not possible with taigactl. *Usage:* just ask the client (skill `taiga`), e.g. `create a user story for
-...`, `move #12 to "Ready for test" and comment the MR link`. *Errors:* `Taiga login failed` / HTTP 401 → credentials
-wrong or missing (step 1, 3). HTTP 403 / 404 → the Taiga user is no member of the project, or the URL / API URL is
-wrong. `not accessible via taigactl` → the user story lacks the access tag. `TAIGA_INSTANCES: ...` → the JSON is
-invalid (the message says what, without passwords and tokens). `docker logs taigactl` shows the requests.
+...`, `move #12 to "Ready for test" and comment the MR link`. *Errors* (they say what to do): HTTP 401 → the token is
+expired, revoked or invalid (a new one, step 1, 3); `Taiga login failed` → username / password wrong. HTTP 403 "Token
+scope 'read' ..." → the token is read only. HTTP 403 / 404 otherwise → the Taiga user (the twin of the token) is no
+member of the project, or the URL / API URL is wrong. `not accessible via taigactl` → the user story lacks the access
+tag. `TAIGA_INSTANCES: ...`, `TAIGA_TOKEN: ...` → the setting is invalid (the message says what, without passwords
+and tokens). `docker logs taigactl` shows the requests.
 
 **Task board:** the skill `board` lets the client work tasks you queue as issues in an own, private gitlab project
 (e.g. `tine20/<username>-ki-workflow`). Its issue board has one list per label: `To Do`, `In Progress`, `Feedback`,

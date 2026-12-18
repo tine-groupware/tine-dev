@@ -16,7 +16,8 @@ metadata:
 
 The MCP server **taiga** (taigactl) works on the Taiga projects the user set up - each project is an **instance**,
 possibly on different Taiga servers (of other organizations). The tools take no project. The client has no Taiga
-credentials; they stay in taigactl.
+credentials; they stay in taigactl - usually an agent token of taiga-auth, so changes and comments show up in Taiga
+as the twin of the user ("<name> (Agent)").
 
 **Instances:** with one instance the tools have plain names (`get_user_story`, ...). With several, every tool is
 prefixed with its instance (`intern_get_user_story`, `customer_add_user_story_comment`, ...) and its description names
@@ -53,11 +54,14 @@ without it.
 
 ## Errors
 
-* "no Taiga project configured", "TAIGA_INSTANCES: ...", "Taiga login failed" or HTTP 401: the user has to set / fix
-  the Taiga settings (README of tine-dev, "AI coding clients" → Taiga) and run
-  `eval "$(./console docker:composestring) up -d taigactl"` in tine-dev on the host. Never ask for credentials in
-  the chat.
-* HTTP 403 / 404: the Taiga user lacks access to the project, or the story doesn't exist. Tell the user, don't retry.
+* "no Taiga project configured", "TAIGA_INSTANCES: ...", "TAIGA_TOKEN: ...", "Taiga login failed" or HTTP 401 (the
+  token is expired, revoked or invalid): the user has to set / fix the Taiga settings - usually a new agent token
+  (README of tine-dev, "AI coding clients" → Taiga) - and run `eval "$(./console docker:composestring) up -d
+  taigactl"` in tine-dev on the host. Never ask for tokens or credentials in the chat.
+* HTTP 403 "Token scope 'read' ...": the token is read only - changes need a token with "read and write". Tell the
+  user, don't retry.
+* HTTP 403 / 404 otherwise: the Taiga user (with a token: the twin "<name> (Agent)") lacks access to the project, or
+  the story doesn't exist. Tell the user, don't retry.
 * "not accessible via taigactl": the story lacks the access tag. Tell the user, don't retry.
 * "unknown status / member / sprint": the error lists the existing names - use one of them or ask the user.
 * "unknown tool: get_user_story (the tools are prefixed ...)": several instances are configured - use the prefixed
