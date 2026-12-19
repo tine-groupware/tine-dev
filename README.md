@@ -953,7 +953,8 @@ TAIGA_TOKEN=tgat_...                                  # agent token of taiga-aut
 # TAIGA_USERNAME=...                                  (instead of the token: a Taiga without taiga-auth)
 # TAIGA_PASSWORD=...
 # TAIGA_API_URL=https://api.taiga.io/api/v1          (default <host of TAIGA_URL>/api/v1)
-# TAIGA_ACCESS_TAG=public-ai                          (default; only user stories with this tag are accessible)
+# TAIGA_AI_LEVEL=public                               (default; AI level of the clients: public, contracted, private)
+# TAIGA_ACCESS_TAG=public-ai                          (default; the tag of the AI level public)
 # and / or several projects (instances, also on other Taiga servers): JSON on one line, in single quotes, see Taiga
 # TAIGA_INSTANCES='{"intern": {"url": "https://taiga.example.org/project/foo", "token": "tgat_..."}}'
 
@@ -1088,10 +1089,26 @@ tools take no project): one (`TAIGA_URL`, ...) and / or several (`TAIGA_INSTANCE
 Clients reach it as MCP server `taiga` at `http://taigactl:3005/mcp` (`Authorization: Bearer ${MCP_AUTH_TOKEN}`, only
 in `devctl-net`). The Taiga credentials stay in taigactl, the client never sees them.
 
-*Access control:* the client only gets user stories tagged `public-ai` (`TAIGA_ACCESS_TAG`, per instance
-`access_tag`): only these are listed, read, changed or commented, user stories it creates get the tag, and it can't
-remove the tag. To hand a user story to the client, add the tag in Taiga; remove it to take the story away again.
-taigactl enforces this, whatever the Taiga user may do in Taiga.
+*Access control - AI levels:* the AI level of the clients is the protection level of their models - `public`
+(providers without special commitments), `contracted` (providers under contract, data processing agreement with the
+customer) or `private` (own hardware / data center, local). A client reads only the user stories a person released
+for its level or a lower one, by a tag in Taiga:
+
+* `public-ai`: readable for all levels; `contracted-ai`: for contracted and private clients; `private-ai`: for
+  private clients only.
+* Without one of these tags no client reads a story, not even a private one. Exception: the **project tag**
+  `private-ai` (Taiga: project settings, only project admins) releases all user stories of the project for private
+  clients.
+* To hand a user story to the client, add the tag in Taiga; remove it to take the story away again. Only people set
+  or remove level tags: a user story the client creates gets the tag of its level, and it can't change level tags.
+* Writing works without reading: the client can update and comment on every user story of the project (when you ask
+  for it) - without getting the content of a story it can't read.
+
+taigactl enforces this, whatever the Taiga user may do in Taiga. The level of the clients of tine-dev is
+`TAIGA_AI_LEVEL` in `.env` (default `public`; Claude Code and opencode share the token `MCP_AUTH_TOKEN`). taigactl
+can't see which model reads its answer: set the level of the weakest model any client uses - e.g. `public` as soon as
+opencode can use a public model. Own tokens of clients with their own level: `TAIGACTL_CLIENTS` (see the README of
+`ai-tools/taiga-mcp`).
 
 *Setup:*
 
@@ -1106,7 +1123,7 @@ taigactl enforces this, whatever the Taiga user may do in Taiga.
      project (taigactl logs in and renews the login itself). If `TAIGA_TOKEN` is set too, the token is used.
 
    The API is expected at `<host of TAIGA_URL>/api/v1`; otherwise set `TAIGA_API_URL` (taiga.io:
-   `https://api.taiga.io/api/v1`). Another access tag than `public-ai`: `TAIGA_ACCESS_TAG`.
+   `https://api.taiga.io/api/v1`). Another name for the tag `public-ai`: `TAIGA_ACCESS_TAG`.
    *Several projects:* `TAIGA_INSTANCES`, a JSON object on **one line** in single quotes (nothing in it is
    substituted then, e.g. a `$` of a password), instance name => the same settings: `url` (required), `api_url`,
    `token` (or `username` / `password`), `access_tag`. Names: `a-z`, `0-9`, `-`, at most 20 characters. `TAIGA_URL`
@@ -1128,7 +1145,7 @@ part of the tool name, the descriptions name project and host):
 | tool | does |
 |------|------|
 | `get_project` | statuses, members, sprints and tags of the project (the names the other tools take) |
-| `list_user_stories`, `get_user_story` | user stories tagged `public-ai` (filter by text, status, open / closed, assignee, sprint / backlog, tags); one by ref with description and comments |
+| `list_user_stories`, `get_user_story` | user stories readable for the AI level of the client (filter by text, status, open / closed, assignee, sprint / backlog, tags); one by ref with description and comments |
 | `create_user_story`, `update_user_story` | create / change user stories (subject, description, status, assignee, sprint, tags; update optionally with a comment) |
 | `add_user_story_comment` | comment on a user story |
 
@@ -1140,9 +1157,9 @@ Deleting is not possible with taigactl. *Usage:* just ask the client (skill `tai
 ...`, `move #12 to "Ready for test" and comment the MR link`. *Errors* (they say what to do): HTTP 401 → the token is
 expired, revoked or invalid (a new one, step 1, 3); `Taiga login failed` → username / password wrong. HTTP 403 "Token
 scope 'read' ..." → the token is read only. HTTP 403 / 404 otherwise → the Taiga user (the twin of the token) is no
-member of the project, or the URL / API URL is wrong. `not accessible via taigactl` → the user story lacks the access
-tag. `TAIGA_INSTANCES: ...`, `TAIGA_TOKEN: ...` → the setting is invalid (the message says what, without passwords
-and tokens). `docker logs taigactl` shows the requests.
+member of the project, or the URL / API URL is wrong. `not readable for this client` → the user story lacks a tag of
+the level of the client (or a lower one). `TAIGA_INSTANCES: ...`, `TAIGA_TOKEN: ...`, `TAIGA_AI_LEVEL: ...` → the
+setting is invalid (the message says what, without passwords and tokens). `docker logs taigactl` shows the requests.
 
 **Task board:** the skill `board` lets the client work tasks you queue as issues in an own, private gitlab project
 (e.g. `tine20/<username>-ki-workflow`). Its issue board has one list per label: `To Do`, `In Progress`, `Feedback`,
