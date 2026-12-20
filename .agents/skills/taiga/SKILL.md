@@ -7,7 +7,7 @@ description: >-
 license: AGPL-3.0
 metadata:
   author: tine-dev with Claude Code
-  version: "1.3"
+  version: "1.4"
 ---
 
 # Taiga
@@ -28,11 +28,20 @@ the project and host; the instructions of the server list the instances. Below, 
 * Use the tools of the instance the story belongs to - also for comments about it. Never copy content from one
   instance to another (e.g. internal details into the project of a customer) unless the user asks for it.
 
-**Access:** only user stories with the access tag of their instance (`public-ai` unless the user configured another
-one - the tool descriptions name it) are visible and changeable. User stories you create get the tag, and updates
-keep it. Other stories don't appear in lists, and `get_user_story` etc. answer "not accessible via taigactl". Don't
-try to work around this - a person grants access by adding the tag in Taiga; ask the user if you need a story
-without it.
+**Access - AI levels:** the client has an AI level (`public`, `contracted` or `private` - the protection level of its
+models; the tool descriptions and `get_project` name it). You read only the user stories a person released for this
+level or a lower one, by a tag in Taiga: `public-ai` (all levels), `contracted-ai` (contracted and private),
+`private-ai` (private); a private client reads all stories of a project with the project tag `private-ai`. Other
+stories don't appear in lists, and `get_user_story` answers "not readable for this client". Don't try to work around
+this - a person releases a story by adding the tag in Taiga; ask the user if you need a story without it.
+
+* Writing works without reading: `update_user_story` and `add_user_story_comment` work on every user story of the
+  project, also one you can't read (the answer leaves out its content, and its tags can't be replaced). Do that only
+  when the user asked for exactly this change (e.g. "comment the MR link on #12", "set #12 to done").
+* Level tags (`public-ai`, `contracted-ai`, `private-ai`) only people set or remove: user stories you create get the
+  tag of your level, updates keep the level tags, and taigactl refuses them in the tags you send.
+* Stories have `ai_level`, the lowest level they are released for. Never copy content of a story into one with a
+  lower `ai_level` (or into a new one, which gets your level) - a weaker model would read it there.
 
 * `get_project`: statuses, members (usernames), open sprints, tags - the names the other tools take. Call it
   before using a status / assignee / sprint you haven't seen yet.
@@ -62,7 +71,8 @@ without it.
   user, don't retry.
 * HTTP 403 / 404 otherwise: the Taiga user (with a token: the twin "<name> (Agent)") lacks access to the project, or
   the story doesn't exist. Tell the user, don't retry.
-* "not accessible via taigactl": the story lacks the access tag. Tell the user, don't retry.
+* "not readable for this client": the story lacks a tag of your AI level (or a lower one). Tell the user, don't retry.
+* "tags: ... release user stories for AI models": you sent a level tag - leave it out, only people set them.
 * "unknown status / member / sprint": the error lists the existing names - use one of them or ask the user.
 * "unknown tool: get_user_story (the tools are prefixed ...)": several instances are configured - use the prefixed
   tools.

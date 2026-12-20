@@ -10,11 +10,15 @@ services:
     # image: ghcr.io/tine-groupware/tine-dev/taigactl:1.1.0
     ### repo ai-tools/taiga-mcp, built by its CI (tag taiga-mcp-image-<version>), gitlab registry only (docker login)
     # might make this public later
-    image: dockerregistry.metaways.net/ai-tools/taiga-mcp/taiga-mcp:1.3.0
+    image: dockerregistry.metaways.net/ai-tools/taiga-mcp/taiga-mcp:1.4.0
     container_name: taigactl
     restart: unless-stopped
     environment:
       TAIGACTL_TOKEN: "${MCP_AUTH_TOKEN}"
+      # AI level of the clients (the models they use): public (default), contracted or private - see README, Taiga
+      TAIGA_AI_LEVEL: "${TAIGA_AI_LEVEL:-}"
+      # own tokens of clients with their own level: JSON, name => {token, level}, one line
+      TAIGACTL_CLIENTS: "${TAIGACTL_CLIENTS:-}"
       TAIGA_URL: "${TAIGA_URL:-}"
       # default <TAIGA_URL host>/api/v1, e.g. https://api.taiga.io/api/v1 for tree.taiga.io
       TAIGA_API_URL: "${TAIGA_API_URL:-}"
@@ -23,7 +27,7 @@ services:
       # instead of the token: a Taiga without taiga-auth
       TAIGA_USERNAME: "${TAIGA_USERNAME:-}"
       TAIGA_PASSWORD: "${TAIGA_PASSWORD:-}"
-      # only user stories with this tag are accessible (default "public-ai")
+      # the tag of the AI level public (default "public-ai")
       TAIGA_ACCESS_TAG: "${TAIGA_ACCESS_TAG:-}"
       # several instances: JSON object, name => {url, api_url, token, username, password, access_tag}, one line
       TAIGA_INSTANCES: "${TAIGA_INSTANCES:-}"
