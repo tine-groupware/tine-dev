@@ -3,7 +3,7 @@
 services:
   claude-code:
     # dockerfiles/claude-code, built by the CI (tag claude-code-image-<claude code version>-mw<n>)
-    image: ghcr.io/tine-groupware/tine-dev/claude-code:2.1.323-mw1
+    image: ghcr.io/tine-groupware/tine-dev/claude-code:2.1.352-mw1
     container_name: claude-code
     # The container user is node, NOT root: it is also the default user of docker exec, sessions as root leave
     # root-owned files in the checkout (git) and in claude-data. The name is resolved at exec time, so sessions
@@ -15,6 +15,8 @@ services:
       # checkout of another uid. configs/aicoding/run-as-checkout-owner.sh gives node the uid/gid of the owner of
       # the checkout (Docker Desktop maps the ownership, nothing changes there). Files root sessions left in the
       # config dir go to node, node can't read e.g. .claude.json (mode 600) otherwise.
+      # Claude Code is updated here too, as root before the sessions: the client (node) can't change its own binary
+      # and with it its permissions and hooks (its own auto updater is off, configs/claude/settings.json).
       # compose runs the hooks one after the other and waits for them (Docker Compose >= 2.30).
       - user: root
         command:
@@ -24,6 +26,20 @@ services:
             set -e
             /etc/tine-dev/run-as-checkout-owner.sh true
             find "$$CLAUDE_CONFIG_DIR" -xdev -user 0 -exec chown -h node:node {} + || true
+            # CLAUDE_CODE_VERSION: a dist-tag (latest, stable) or a version, empty: the version of the image. Without
+            # the npm registry the installed version stays.
+            if [ -n "$$CLAUDE_CODE_VERSION" ]; then
+              pkg=@anthropic-ai/claude-code
+              have=$$(node -p "require('$$(npm root -g)/$$pkg/package.json').version" 2>/dev/null || true)
+              want=$$(npm view "$$pkg@$$CLAUDE_CODE_VERSION" version 2>/dev/null | tail -n 1)
+              if [ -z "$$want" ]; then
+                echo "Claude Code $$have: no version $$CLAUDE_CODE_VERSION (npm registry not reachable?), not updated"
+              elif [ "$$want" != "$$have" ]; then
+                npm install -g --no-fund --no-audit "$$pkg@$$want" >/dev/null 2>&1 \
+                  && echo "Claude Code updated: $$have -> $$want" \
+                  || echo "Claude Code: the update to $$want failed, $$have stays"
+              fi
+            fi
       # register the MCP servers of configs/claude/mcp.json at user scope ($CLAUDE_CONFIG_DIR/.claude.json),
       # Claude Code doesn't read ~/.claude/mcp.json. ${MCP_AUTH_TOKEN} is stored as is
       # and resolved by Claude Code at runtime.
@@ -45,6 +61,8 @@ services:
       CLAUDE_CONFIG_DIR: /home/node/.claude
       # its owner is the user the client runs as, see run-as-checkout-owner.sh
       CHECKOUT_PATH: /workspace/tine20
+      # the version of Claude Code the post_start hook updates to, see README "claude-code"
+      CLAUDE_CODE_VERSION: "${CLAUDE_CODE_VERSION-latest}"
     volumes:
       # Only the tine checkout - tine-dev (./console, compose files, devctl) is not visible to the client, it
       # controls the stack via the devctl MCP server.

@@ -959,6 +959,9 @@ TAIGA_TOKEN=tgat_...                                  # agent token of taiga-aut
 
 # Claude Code: an API key, or log in interactively in the container
 # ANTHROPIC_API_KEY=...
+# Claude Code: the version it is updated to when compose starts claude-code - a dist-tag (latest, stable) or a version
+# like 2.1.352; empty: the version of the image (see "claude-code")
+# CLAUDE_CODE_VERSION=latest
 
 # opencode server (aicoding-opencode): fixed password for the browser login (username "opencode")
 # and `opencode --server` in the container; without it a random one is generated and printed
@@ -1297,6 +1300,16 @@ You might need to add a UFW rule to allow outgoing connections to the AI-API ser
 Sessions run as `node` (with the uid/gid of the owner of the checkout), never use `-u root`: files root creates
 (git objects, checked out files, `claude-data`) belong to root on the host then. Containers from before
 `post_start` (`user: root`) need a recreation: `eval "$(./console docker:composestring) up -d claude-code"`.
+
+**Updates of Claude Code:** the image installs Claude Code as root (`npm install -g`), the client runs as `node` and
+can't change it - neither its version nor with it its permissions and hooks (its own auto updater is off,
+`DISABLE_AUTOUPDATER` in `configs/claude/settings.json`). Instead the `post_start` hook updates it as root, whenever
+compose starts the container (`./console docker:up` after a change, or
+`eval "$(./console docker:composestring) up -d --force-recreate claude-code"`), to `CLAUDE_CODE_VERSION` of `.env`:
+`latest` (default), `stable` (about a week behind) or a version like `2.1.352` to pin it; empty keeps the version
+of the image. Running sessions keep their version, new ones get the update. A new image (`.meta/app_version`, tag
+`claude-code-image-<version>-mw<n>`) is needed for the rest of the image only (node, PHP, tools) - or to start
+without the download (about 360 MB).
 
 Paths in the container:
 
