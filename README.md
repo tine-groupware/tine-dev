@@ -1100,18 +1100,21 @@ for its level or a lower one, by a tag in Taiga (`public-ai`: all levels; `contr
 `private-ai`: private only):
 
 * **at the story** - its own level tag goes first (the lowest one counts);
-* else at **all its epics** (a story in several epics: the strictest one; an epic without level tag releases nothing) -
-  for large projects not released as a whole;
-* or at the **project** (project tags `public-ai`, `contracted-ai`, `private-ai` - Taiga: project settings, only project
-  admins) for the stories without own level tag. Epics and project complement each other: the more open one counts.
-* Without any of these no client reads a story, not even a private one. Stories in the answers have `ai_level` and
+* else at its **epics**, if one of them has a level tag - then the epics decide, not the project: all its epics need
+  a level tag, the strictest one counts (e.g. project `public-ai`, epic `private-ai`: only private clients) - for
+  large projects not released as a whole;
+* else at the **project** (project tags `public-ai`, `contracted-ai`, `private-ai` - Taiga: project settings, only
+  project admins).
+* Without any of these no client reads a story, not even a private one (also in doubt, e.g. epics taigactl can't
+  read). Stories in the answers have `ai_level` and
   `ai_level_source` (`story`, `epic`, `project`).
 
 Writing (only when you ask for exactly that change):
 
 * **Stories the client can't read:** only new comments and attachments (and changing / deleting its own), and only if
-  its **twin is assigned** to the story - assign the twin in Taiga to hand it a story "blind" (e.g. to report back
-  on it). The answers carry nothing of the story. Never description, title, tags, status or the comments /
+  its **twin is assigned** to the story and a member of the project - assign the twin in Taiga to hand it a story
+  "blind" (e.g. to report back on it). Only people assign twins: the client can't (not even its own twin, not even on
+  readable stories). The answers carry nothing of the story. Never description, title, tags, status or the comments /
   attachments of others.
 * **No writing down:** before the client writes content (title, description, tags, comments, attachments) to a story a
   lower level reads, taigactl lifts the story: it replaces the lower level tags by the tag of the client's level. Only

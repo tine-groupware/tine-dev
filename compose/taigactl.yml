@@ -10,7 +10,7 @@ services:
     # image: ghcr.io/tine-groupware/tine-dev/taigactl:1.1.0
     ### repo ai-tools/taiga-mcp, built by its CI (tag taiga-mcp-image-<version>), gitlab registry only (docker login)
     # might make this public later
-    image: dockerregistry.metaways.net/ai-tools/taiga-mcp/taiga-mcp:1.5.0
+    image: dockerregistry.metaways.net/ai-tools/taiga-mcp/taiga-mcp:1.5.1
     container_name: taigactl
     restart: unless-stopped
     environment:

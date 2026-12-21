@@ -31,20 +31,22 @@ the project and host; the instructions of the server list the instances. Below, 
 **Access - AI levels:** the client has an AI level (`public`, `contracted` or `private` - the protection level of its
 models; the tool descriptions and `get_project` name it). You read only the user stories a person released for this
 level or a lower one, by a tag in Taiga - `public-ai` (all levels), `contracted-ai` (contracted and private),
-`private-ai` (private): at the story (its own tag goes first), else at all its epics, or at the project (project tags,
-for stories without own tag). Other stories don't appear in lists, and `get_user_story` answers "not readable for this
-client". Don't try to work around this - a person releases a story in Taiga; ask the user if you need a story you
-can't read. Stories have `ai_level` (the lowest level that reads them) and `ai_level_source` (`story`, `epic`,
-`project`).
+`private-ai` (private): at the story (its own tag goes first), else at its epics if one of them has a level tag (then
+all need one, the strictest counts, the project doesn't), else at the project (project tags). Other stories don't
+appear in lists, and `get_user_story` answers "not readable for this client". Don't try to work around this - a
+person releases a story in Taiga; ask the user if you need a story you can't read. Stories have `ai_level` (the
+lowest level that reads them) and `ai_level_source` (`story`, `epic`, `project`).
 
 * **Stories you can't read:** only `add_user_story_comment`, `add_user_story_attachment` and changing / deleting your
-  own comments and attachments - and only if your twin is assigned to the story (a person assigns it to hand you the
-  story, e.g. to report back on it). The answer leaves out the content of the story. Do it only when the user asked
-  for exactly this (e.g. "comment the MR link on #12"). Status, text, tags of such a story: not possible, tell the
-  user.
+  own comments and attachments - and only if your twin is assigned to the story and a member of the project (a person
+  assigns it to hand you the story, e.g. to report back on it). The answer leaves out the content of the story. Do it
+  only when the user asked for exactly this (e.g. "comment the MR link on #12"). Status, text, tags of such a story:
+  not possible, tell the user.
 * **No writing down:** when you write content (text, tags, a comment, an attachment) to a story a lower level reads,
   taigactl lifts it to your level first (`lifted` in the answer: from / to) - weaker models don't read it anymore. Say
   so in your answer to the user. Status, assignee or sprint alone don't lift. Only people lower a story again.
+* **Twins only people assign** (`assigned_to` of a twin - `<person>-agent-<name>` - is refused, also your own):
+  assigning lets an agent write to a story it can't read. Assign people only.
 * Level tags (`public-ai`, `contracted-ai`, `private-ai`) only people set or remove: user stories you create get the
   tag of your level, updates keep the level tags, and taigactl refuses them in the tags you send.
 * Never copy content of a story into one with a lower `ai_level` by other means (e.g. into a story of another
@@ -57,7 +59,8 @@ can't read. Stories have `ai_level` (the lowest level that reads them) and `ai_l
   `ai_access` (your level, your twin, the inbox status, whether epics count). Call it before using a status /
   assignee / sprint you haven't seen yet.
 * `list_user_stories` (filters: `q`, `status`, `closed`, `assigned_to`, `milestone` - `""` = backlog -, `tags`;
-  30 per page), `get_user_story` (by `ref`, with description, comments with their `id`, and attachments)
+  30 per page; `total_count` `null`: not counted, `has_next_page` tells if there are more), `get_user_story` (by
+  `ref`, with description, comments with their `id`, and attachments)
 * `create_user_story` (no status - the inbox status), `update_user_story` (readable stories; given fields only;
   `tags` replace the existing ones; `assigned_to` / `milestone` `""` clears them; optional `comment` in the same
   change)
