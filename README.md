@@ -1126,18 +1126,18 @@ taigactl enforces this, whatever the Taiga user may do in Taiga. The level of th
 can't see which model reads its answer: set the level of the weakest model any client uses - e.g. `public` as soon as
 opencode can use a public model. Own tokens of clients with their own level: `TAIGACTL_CLIENTS` (see the README of
 `ai-tools/taiga-mcp`). Epics and the twin need a taiga-auth that allows agent tokens `GET /api/v1/epics` and
-`GET /api/v1/users/me` (and the role "Agent" the permission to view epics); without, epics release nothing and the
-client can't write to stories it can't read.
+`GET /api/v1/users/me` (taiga-auth >= a188bfa; a token limited to paths needs exactly `/api/v1/users/me`);
+without, epics release nothing and the client can't write to stories it can't read.
 
 *Setup:*
 
 1. `.env`: `TAIGA_URL` (the project URL as shown in the browser) and the Taiga user the client acts as:
    * `TAIGA_TOKEN` (default): an agent token of [taiga-auth](https://github.com/ecclesias-de/taiga-auth) - in Taiga:
      user settings → **Access tokens** → *Create new token*: *For* your twin "<name> (Agent)" (the history of Taiga
-     shows that an agent made the change; an admin creates the twin and adds it to the project with the role
-     "Agent"), *Permission* **read and write** (read only: listing and reading only), *Valid for* at most 90 days.
-     The token (`tgat_...`) is shown only once - put it into `.env` right away. Expired or revoked: the tools answer
-     HTTP 401 - create a new one, then step 3.
+     shows that an agent made the change; the twin is a member of every project of its person, with the agent role
+     of the project), *Permission* **read and write** (read only: listing and reading only), *Valid for* at most 90
+     days. The token (`tgat_...`) is shown only once - put it into `.env` right away. Expired or revoked: the tools
+     answer HTTP 401 - create a new one, then step 3.
    * without taiga-auth: `TAIGA_USERNAME` / `TAIGA_PASSWORD` of a separate Taiga user that is only member of this
      project (taigactl logs in and renews the login itself). If `TAIGA_TOKEN` is set too, the token is used.
 
