@@ -17,6 +17,9 @@ RUN cd /usr/share/tests/e2etests \
 ENV PUPPETEER_CACHE_DIR=/opt/puppeteer
 ENV PUPPETEER_EXECUTABLE_PATH=
 
+# /usr/share/tests belongs to root, USER node cannot write the monitor result there
+ENV MONITOR_RESULT_FILE=/tmp/tine-e2e-monitor-external-websites/result.json
+
 WORKDIR /usr/share/tests/e2etests
 
 # Unprivileged user (uid 1000)

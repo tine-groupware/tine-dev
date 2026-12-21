@@ -1361,10 +1361,11 @@ Test details: `tine20/tests/e2etests/src/monitor/monitor.md`.
 |--------|---------|-------------|
 | `monitoringEnabled` | `false` | Off: the method reports `EXTERNAL MONITORING INACTIVE` |
 | `serverUrl` | `http://monitor:3000` | Monitor server, reachable from the web container |
-| `requestTimeout` | `180` | Seconds; keep it above the server's run timeout (180 s) |
+| `requestTimeout` | `180` | Seconds; keep it above `MONITOR_SERVER_RUN_TIMEOUT` (ms, default `150000`) + 15 s |
 
 k8s: same section in the deployed `config.inc.php`; env vars (e.g. `MONITOR_BOOKMARKS_JSON`) win
-over the `.env` files baked into the `monitor` image.
+over the `.env` files baked into the `monitor` image. The image writes `result.json` to
+`/tmp/tine-e2e-monitor-external-websites/` (`MONITOR_RESULT_FILE`): its tests dir belongs to root.
 
 ## Results
 
@@ -1373,8 +1374,9 @@ over the `.env` files baked into the `monitor` image.
 | 0 | `INACTIVE` | `monitoringEnabled` is `false` |
 | 0 | `OK` | All targets loaded |
 | 1 | `WARN` | A run is already in progress |
-| 1 | `FAIL` | Target(s) failed, see `failedTests` / `errorMessages` |
+| 1 | `FAIL` | Target(s) failed, see `failedTests` / `testErrors` |
 | 2 | `CRIT` | `serverUrl` missing, monitor server not reachable or invalid answer |
+| 2 | `CRIT: monitor error` | The server answers with `error`: `result.json` not writable, run ended without a result, or run stopped at `MONITOR_SERVER_RUN_TIMEOUT` |
 
 `Error__Invalid_config_in_MONITOR_BOOKMARKS_JSON`: `MONITOR_BOOKMARKS_JSON` is missing or not valid JSON
 with a `targets` array.
@@ -1382,8 +1384,9 @@ with a `targets` array.
 ## Debugging
 
     docker exec tine20-web-1 curl -s http://monitor:3000/health        # server up?
-    docker exec tine20-web-1 curl -s -X POST http://monitor:3000/run   # raw server answer
+    docker exec tine20-web-1 curl -s -X POST http://monitor:3000/run   # raw server answer, `error` says why the run has no valid result
     docker exec tine20-monitor-1 npm run test:monitor                  # raw jest output
+    docker logs --tail 50 tine20-monitor-1                             # server log: result file, timeouts
 
 DEBUG/INFO lines in the output: add `"lessLogs"` to `pullup.json` and `./console docker:up`.
 

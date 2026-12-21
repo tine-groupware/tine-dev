@@ -12,6 +12,7 @@ services:
         target: /usr/share/tests
         volume: { nocopy: true, subpath: tests }
     working_dir: /usr/share/tests/e2etests
+    init: true
     # npm ci if package-lock.json changed since the last install (same check in compose/e2etest.yml)
     command:
       - sh
