@@ -10,7 +10,7 @@ services:
     # image: ghcr.io/tine-groupware/tine-dev/taigactl:1.1.0
     ### repo ai-tools/taiga-mcp, built by its CI (tag taiga-mcp-image-<version>), gitlab registry only (docker login)
     # might make this public later
-    image: dockerregistry.metaways.net/ai-tools/taiga-mcp/taiga-mcp:1.4.0
+    image: dockerregistry.metaways.net/ai-tools/taiga-mcp/taiga-mcp:1.5.0
     container_name: taigactl
     restart: unless-stopped
     environment:
@@ -29,8 +29,21 @@ services:
       TAIGA_PASSWORD: "${TAIGA_PASSWORD:-}"
       # the tag of the AI level public (default "public-ai")
       TAIGA_ACCESS_TAG: "${TAIGA_ACCESS_TAG:-}"
-      # several instances: JSON object, name => {url, api_url, token, username, password, access_tag}, one line
+      # the status of user stories the clients create (e.g. "New") - without, they don't create stories
+      TAIGA_INBOX_STATUS: "${TAIGA_INBOX_STATUS:-}"
+      # several instances: JSON object, name => {url, api_url, token, username, password, access_tag, inbox_status},
+      # one line
       TAIGA_INSTANCES: "${TAIGA_INSTANCES:-}"
+      # files for attachments: the exchange dir of the clients (/workspace/gitlab-files), read only
+      TAIGACTL_FILES_DIR: /files
+      # limits per client (0 = none): writes per user story and hour (default 10), created user stories per hour (10)
+      # and per day (50), size of an attachment in MB (20, 0 = no attachments)
+      TAIGACTL_LIMIT_STORY_WRITES: "${TAIGACTL_LIMIT_STORY_WRITES:-}"
+      TAIGACTL_LIMIT_CREATES_PER_HOUR: "${TAIGACTL_LIMIT_CREATES_PER_HOUR:-}"
+      TAIGACTL_LIMIT_CREATES_PER_DAY: "${TAIGACTL_LIMIT_CREATES_PER_DAY:-}"
+      TAIGACTL_MAX_ATTACHMENT_MB: "${TAIGACTL_MAX_ATTACHMENT_MB:-}"
+    volumes:
+      - ./data/gitlab-files:/files:ro
     networks:
       - devctl-net
       # the Taiga server
