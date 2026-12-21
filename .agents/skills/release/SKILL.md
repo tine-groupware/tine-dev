@@ -2,14 +2,15 @@
 name: release
 description: >-
   Release day of tine in the tine-dev AI coding setup (MCP server github / githubctl, git in /workspace/tine20):
-  summary of the most important features and fixes, announcement discussion (label "release"), patched versions of
-  the draft security advisories the user publishes, and the release description (Summary, Security Issues with credits,
-  Discussion link) of a GitHub release. Use when the user says it is release day, names a release version to
-  announce (e.g. "release 2026.11.2"), or wants the release notes / announcement of a release.
+  summary of the most important features and fixes, the notes of the commits marked "@releasenotes", announcement
+  discussion (label "release"), patched versions of the draft security advisories the user publishes, and the release
+  description (Summary, Upgrade Notes, Security Issues with credits, Discussion link) of a GitHub release. Use when
+  the user says it is release day, names a release version to announce (e.g. "release 2026.11.2"), or wants the
+  release notes / announcement of a release.
 license: AGPL-3.0
 metadata:
   author: tine-dev with Claude Code
-  version: "1.0"
+  version: "1.1"
 ---
 
 # Release day
@@ -45,7 +46,20 @@ devctl `fetch` (whole remote) if a tag is missing.
    e2e tests, refactoring, translations, dependency bumps. One short bullet each, user-facing wording, no commit
    hashes, scope in plain words (e.g. "Calendar: ..."). Don't describe security fixes - they are in Security
    Issues. Fallback without a changelog: `git log --no-merges --format=%s <previous plain tag of the line>..<version>`.
-3. **Draft advisories:** `list_security_advisories` `state: draft`, `per_page: 100`, then
+   The notes of step 1.3 for users are always in it.
+3. **Notes of the commits:** developers mark what belongs into the release notes with `@releasenotes` in the commit
+   message (repo skill `contributing`, "Commit": config changes, own templates to adapt, PHP versions, ...). The
+   changelog shows only the subjects, so read the commits:
+   `git log --no-merges --grep='@releasenotes' --format='%h %s%n%b%n--' <previous plain tag of the line>..<version>`
+   (devctl `fetch` if a tag is missing). A note is the text after `@releasenotes` (`:` optional) up to an empty
+   line, the next `@` marker (`@usermanual`, another `@releasenotes`) or the trailers (`Co-Authored-By:`, ...); a
+   bare `@releasenotes` means the subject. Each note goes into the release head:
+   - something administrators have to do or know before the update (a config option new / renamed / removed, a
+     changed default, own templates to adapt, PHP / database versions): **Upgrade Notes**
+   - otherwise (a change for users): a bullet of the Summary, also if it wouldn't be among the most important
+   Same-day releases: collect their notes too (their own range) and show them in step 2 - the user decides whether
+   they go into this release head (such a release often has no GitHub release).
+4. **Draft advisories:** `list_security_advisories` `state: draft`, `per_page: 100`, then
    `get_security_advisory` for each (summary, severity, `vulnerabilities`, credits). The user decides which of them
    go out with this release (step 2) - no checks of fixes or commits here, the user publishes them.
    - `patched_versions` = the version and the confirmed same-day releases, the version first, comma separated
@@ -56,10 +70,10 @@ devctl `fetch` (whole remote) if a tag is missing.
      `<= 2025.11.19` → `2025.11.20`) - propose it, change it only with the user's OK.
    - The description becomes public when the user publishes: point out internal URLs / hostnames, secrets or
      customer data in it - the user fixes them before publishing.
-4. **Previous release discussion:** `list_pinned_discussions` - the pinned discussion in Announcements with a
+5. **Previous release discussion:** `list_pinned_discussions` - the pinned discussion in Announcements with a
    release title (`New ... release: "<codename>" <version>`) of another version. Not by label alone: other
    announcements (e.g. podcasts) carry `release` too and stay pinned. None pinned → nothing to unpin.
-5. **Existing state (re-run):** a discussion in Announcements with the version in its title already exists → reuse
+6. **Existing state (re-run):** a discussion in Announcements with the version in its title already exists → reuse
    it, don't create a second one. Advisories that already have the patched versions → nothing to do for them.
 
 ## 2. Show everything, wait for one OK
@@ -85,6 +99,8 @@ In one message:
 - **Release description:** the new head (the text above `# Changelog`), see "Release head" below, with the
   Security Issues of the advisories expected to be published and a placeholder for the discussion link. Say that
   the generated changelog stays unchanged.
+- **Notes of the commits** (step 1.3): commit (hash, subject), note, and where it went (Summary / Upgrade Notes) -
+  also the notes of the same-day releases, and "none" if there are none.
 
 Changes requested → adjust and show again. Only after the OK go on.
 
@@ -108,14 +124,17 @@ Stop at the first error and report it (what was written, what not).
 
 ## Release head
 
-The existing head without the skill's own sections (`## Summary`, `## Security Issues`, `## Discussion`, each up to
-the next heading - from an earlier run), then these sections at its end, directly above `# Changelog`. Other
-content of the head (`# Releasenotes`, PDF line, podcast, ...) stays as it is.
+The existing head without the skill's own sections (`## Summary`, `## Upgrade Notes`, `## Security Issues`,
+`## Discussion`, each up to the next heading - from an earlier run), then these sections at its end, directly above
+`# Changelog`. Other content of the head (`# Releasenotes`, PDF line, podcast, ...) stays as it is.
 
 ```markdown
 ## Summary
 - <change 1>
 - <change 2>
+
+## Upgrade Notes
+- <scope>: <note>
 
 ## Security Issues
 Please update tine ASAP. Find the advisories here:
@@ -125,6 +144,9 @@ Please update tine ASAP. Find the advisories here:
 <discussion url>
 ```
 
+- Upgrade Notes: the notes of step 1.3 for administrators, one bullet each, the scope in plain words first (e.g.
+  `Sales: ...`), names of config options and template snippets in backticks as in the commit. None → leave out
+  the section.
 - Security Issues: all published advisories of the release (step 3.4), critical → low, then by summary. Credits:
   every credited user of the advisory with its type (`remediation_developer` → `remediation developer`),
   accepted or pending; no credits → leave out ` - credits: ...`. No published advisories → leave out the section.
