@@ -955,6 +955,7 @@ TAIGA_TOKEN=tgat_...                                  # agent token of taiga-aut
 # TAIGA_API_URL=https://api.taiga.io/api/v1          (default <host of TAIGA_URL>/api/v1)
 # TAIGA_AI_LEVEL=public                               (default; AI level of the clients: public, contracted, private)
 # TAIGA_ACCESS_TAG=public-ai                          (default; the tag of the AI level public)
+TAIGA_INBOX_STATUS=New                                # status of user stories the clients create (a status of the project)
 # and / or several projects (instances, also on other Taiga servers): JSON on one line, in single quotes, see Taiga
 # TAIGA_INSTANCES='{"intern": {"url": "https://taiga.example.org/project/foo", "token": "tgat_..."}}'
 
@@ -1095,45 +1096,64 @@ in `devctl-net`). The Taiga credentials stay in taigactl, the client never sees 
 *Access control - AI levels:* the AI level of the clients is the protection level of their models - `public`
 (providers without special commitments), `contracted` (providers under contract, data processing agreement with the
 customer) or `private` (own hardware / data center, local). A client reads only the user stories a person released
-for its level or a lower one, by a tag in Taiga:
+for its level or a lower one, by a tag in Taiga (`public-ai`: all levels; `contracted-ai`: contracted and private;
+`private-ai`: private only):
 
-* `public-ai`: readable for all levels; `contracted-ai`: for contracted and private clients; `private-ai`: for
-  private clients only.
-* Without one of these tags no client reads a story, not even a private one. Exception: the **project tag**
-  `private-ai` (Taiga: project settings, only project admins) releases all user stories of the project for private
-  clients.
-* To hand a user story to the client, add the tag in Taiga; remove it to take the story away again. Only people set
-  or remove level tags: a user story the client creates gets the tag of its level, and it can't change level tags.
-* Writing works without reading: the client can update and comment on every user story of the project (when you ask
-  for it) - without getting the content of a story it can't read.
+* **at the story** - its own level tag goes first (the lowest one counts);
+* else at its **epics**, if one of them has a level tag - then the epics decide, not the project: all its epics need
+  a level tag, the strictest one counts (e.g. project `public-ai`, epic `private-ai`: only private clients) - for
+  large projects not released as a whole;
+* else at the **project** (project tags `public-ai`, `contracted-ai`, `private-ai` - Taiga: project settings, only
+  project admins).
+* Without any of these no client reads a story, not even a private one (also in doubt, e.g. epics taigactl can't
+  read). Stories in the answers have `ai_level` and
+  `ai_level_source` (`story`, `epic`, `project`).
+
+Writing (only when you ask for exactly that change):
+
+* **Stories the client can't read:** only new comments and attachments (and changing / deleting its own), and only if
+  its **twin is assigned** to the story and a member of the project - assign the twin in Taiga to hand it a story
+  "blind" (e.g. to report back on it). Only people assign twins: the client can't (not even its own twin, not even on
+  readable stories). The answers carry nothing of the story. Never description, title, tags, status or the comments /
+  attachments of others.
+* **No writing down:** before the client writes content (title, description, tags, comments, attachments) to a story a
+  lower level reads, taigactl lifts the story: it replaces the lower level tags by the tag of the client's level. Only
+  people lower a story again.
+* **Creating:** new stories start in the status `TAIGA_INBOX_STATUS` (e.g. "New" - you move them on) with the tag of
+  the client's level; without that setting the client doesn't create stories.
+* **Rate limits** per client: writes per story and hour, created stories per hour / day (`TAIGACTL_LIMIT_*`, see the
+  README of `ai-tools/taiga-mcp`).
 
 taigactl enforces this, whatever the Taiga user may do in Taiga. The level of the clients of tine-dev is
 `TAIGA_AI_LEVEL` in `.env` (default `public`; Claude Code and opencode share the token `MCP_AUTH_TOKEN`). taigactl
 can't see which model reads its answer: set the level of the weakest model any client uses - e.g. `public` as soon as
 opencode can use a public model. Own tokens of clients with their own level: `TAIGACTL_CLIENTS` (see the README of
-`ai-tools/taiga-mcp`).
+`ai-tools/taiga-mcp`). Epics and the twin need a taiga-auth that allows agent tokens `GET /api/v1/epics` and
+`GET /api/v1/users/me` (taiga-auth >= a188bfa; a token limited to paths needs exactly `/api/v1/users/me`);
+without, epics release nothing and the client can't write to stories it can't read.
 
 *Setup:*
 
 1. `.env`: `TAIGA_URL` (the project URL as shown in the browser) and the Taiga user the client acts as:
    * `TAIGA_TOKEN` (default): an agent token of [taiga-auth](https://github.com/ecclesias-de/taiga-auth) - in Taiga:
      user settings → **Access tokens** → *Create new token*: *For* your twin "<name> (Agent)" (the history of Taiga
-     shows that an agent made the change; an admin creates the twin and adds it to the project with the role
-     "Agent"), *Permission* **read and write** (read only: listing and reading only), *Valid for* at most 90 days.
-     The token (`tgat_...`) is shown only once - put it into `.env` right away. Expired or revoked: the tools answer
-     HTTP 401 - create a new one, then step 3.
+     shows that an agent made the change; the twin is a member of every project of its person, with the agent role
+     of the project), *Permission* **read and write** (read only: listing and reading only), *Valid for* at most 90
+     days. The token (`tgat_...`) is shown only once - put it into `.env` right away. Expired or revoked: the tools
+     answer HTTP 401 - create a new one, then step 3.
    * without taiga-auth: `TAIGA_USERNAME` / `TAIGA_PASSWORD` of a separate Taiga user that is only member of this
      project (taigactl logs in and renews the login itself). If `TAIGA_TOKEN` is set too, the token is used.
 
+   `TAIGA_INBOX_STATUS`: the status of user stories the client creates (a status of the project, e.g. "New").
    The API is expected at `<host of TAIGA_URL>/api/v1`; otherwise set `TAIGA_API_URL` (taiga.io:
    `https://api.taiga.io/api/v1`). Another name for the tag `public-ai`: `TAIGA_ACCESS_TAG`.
    *Several projects:* `TAIGA_INSTANCES`, a JSON object on **one line** in single quotes (nothing in it is
    substituted then, e.g. a `$` of a password), instance name => the same settings: `url` (required), `api_url`,
-   `token` (or `username` / `password`), `access_tag`. Names: `a-z`, `0-9`, `-`, at most 20 characters. `TAIGA_URL`
-   can stay - that is the instance `default`. One token works for all projects of its Taiga server the twin is
-   member of.
+   `token` (or `username` / `password`), `access_tag`, `inbox_status`. Names: `a-z`, `0-9`, `-`, at most 20
+   characters. `TAIGA_URL` can stay - that is the instance `default`. One token works for all projects of its Taiga
+   server the twin is member of.
    ~~~
-   TAIGA_INSTANCES='{"intern": {"url": "https://taiga.example.org/project/foo", "token": "tgat_..."}, "customer": {"url": "https://tree.taiga.io/project/bar", "api_url": "https://api.taiga.io/api/v1", "username": "...", "password": "..."}}'
+   TAIGA_INSTANCES='{"intern": {"url": "https://taiga.example.org/project/foo", "token": "tgat_...", "inbox_status": "New"}, "customer": {"url": "https://tree.taiga.io/project/bar", "api_url": "https://api.taiga.io/api/v1", "username": "...", "password": "..."}}'
    ~~~
 2. `pullup.yml`: add `taigactl` to the `composeFiles` of your profile (next to `aicoding` and a client module). The
    image is only in the gitlab registry: `docker login dockerregistry.metaways.net` (gitlab user with access to
@@ -1147,22 +1167,25 @@ part of the tool name, the descriptions name project and host):
 
 | tool | does |
 |------|------|
-| `get_project` | statuses, members, sprints and tags of the project (the names the other tools take) |
-| `list_user_stories`, `get_user_story` | user stories readable for the AI level of the client (filter by text, status, open / closed, assignee, sprint / backlog, tags); one by ref with description and comments |
-| `create_user_story`, `update_user_story` | create / change user stories (subject, description, status, assignee, sprint, tags; update optionally with a comment) |
-| `add_user_story_comment` | comment on a user story |
+| `get_project` | statuses, members, sprints and tags of the project (the names the other tools take), the access of the client (level, twin, inbox status) |
+| `list_user_stories`, `get_user_story` | user stories readable for the AI level of the client (filter by text, status, open / closed, assignee, sprint / backlog, tags); one by ref with description, comments and attachments |
+| `create_user_story`, `update_user_story` | create user stories (in the inbox status) / change readable ones (subject, description, status, assignee, sprint, tags; update optionally with a comment) |
+| `add_user_story_comment`, `edit_user_story_comment`, `delete_user_story_comment` | comment on a user story; change / delete the twin's own comments |
+| `add_user_story_attachment`, `delete_user_story_attachment` | attach a file of `/workspace/gitlab-files` (taigactl reads `data/gitlab-files` read only) to a user story; delete the twin's own attachments |
 
 One MCP server per instance instead (e.g. own permission rules): `http://taigactl:3005/mcp/<instance>` serves one
 instance with the plain tool names (`/mcp/default`: the one of `TAIGA_URL`) - as own entries of the client, not in
 `configs/claude/mcp.json` (shared by everyone).
 
-Deleting is not possible with taigactl. *Usage:* just ask the client (skill `taiga`), e.g. `create a user story for
-...`, `move #12 to "Ready for test" and comment the MR link`. *Errors* (they say what to do): HTTP 401 → the token is
-expired, revoked or invalid (a new one, step 1, 3); `Taiga login failed` → username / password wrong. HTTP 403 "Token
-scope 'read' ..." → the token is read only. HTTP 403 / 404 otherwise → the Taiga user (the twin of the token) is no
-member of the project, or the URL / API URL is wrong. `not readable for this client` → the user story lacks a tag of
-the level of the client (or a lower one). `TAIGA_INSTANCES: ...`, `TAIGA_TOKEN: ...`, `TAIGA_AI_LEVEL: ...` → the
-setting is invalid (the message says what, without passwords and tokens). `docker logs taigactl` shows the requests.
+Deleting user stories is not possible with taigactl. *Usage:* just ask the client (skill `taiga`), e.g. `create a user
+story for ...`, `move #12 to "Ready for test" and comment the MR link`, `attach the screenshot to #12`. *Errors* (they
+say what to do): HTTP 401 → the token is expired, revoked or invalid (a new one, step 1, 3); `Taiga login failed` →
+username / password wrong. HTTP 403 "Token scope 'read' ..." → the token is read only. HTTP 403 / 404 otherwise → the
+Taiga user (the twin of the token) is no member of the project, or the URL / API URL is wrong. `not readable for this
+client` → the user story isn't released for the level of the client. `... if its twin "..." is assigned` → assign the
+twin to the story in Taiga. `no inbox status` → `TAIGA_INBOX_STATUS`. `rate limit` → wait, or raise the limit.
+`TAIGA_INSTANCES: ...`, `TAIGA_TOKEN: ...`, `TAIGA_AI_LEVEL: ...` → the setting is invalid (the message says what,
+without passwords and tokens). `docker logs taigactl` shows the requests and reached rate limits.
 
 **Task board:** the skill `board` lets the client work tasks you queue as issues in an own, private gitlab project
 (e.g. `tine20/<username>-ki-workflow`). Its issue board has one list per label: `To Do`, `In Progress`, `Feedback`,
