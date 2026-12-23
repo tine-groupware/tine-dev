@@ -1,6 +1,10 @@
 ---
 name: tine-dev-env
 description: "Use when working in the tine-dev repository (the Tine 2.0 Docker dev setup): starting/debugging the local dev stack (docker:up, tine:install), building the simulated-production image (./console src:build), editing compose/*.yml or the profiles (.pullup.yml / pullup.yml), datasets (table prefixes), the Tine license mechanism, or diagnosing install / license / trial banner / environment problems. Covers the dev vs prod-sim environments, the CI Dockerfile targets, the ./console command internals, and the 29-vs-30 application count."
+license: AGPL-3.0
+metadata:
+  author: tine-dev
+  version: "1.0"
 ---
 
 # tine-dev environment setup
@@ -16,14 +20,14 @@ Read this first when you need to understand how the environment is wired before 
 
 | | Dev (default) | Prod-sim (`src:build`) |
 |---|---|---|
-| profile (`.pullup.yml`) | `default`: `webpack, mailstack, xdebug, spam` | `prodsim`: `build, mailstack, spam` |
+| profile (`.pullup.yml`) | `default`: `webpack, mailstack, xdebug, spam, broadcasthub` | `prodsim`: `build, mailstack, spam` |
 | Web image | pre-built `tinegroupware/dev:<branch>-<php>` (no app code) | locally built `tinegroupware/built:*` (app baked in) |
 | App source | host bind-mounted at `/usr/share/tine20` (DEVELOPMENT mode) | baked into image (RELEASE mode, compiled JS) |
 | JS | webpack-dev-server container (uncompiled) | compiled FAT bundles in image |
 | xdebug | yes (dev image) | **no** (built image) |
-| Log level | DEBUG (7, `TINE20_LOGGER_PRIORITY=7` in `docker-compose.yml`) | NOTICE (5, template default — `!override` drops the var) |
+| Log level | DEBUG (7, `TINE20_LOGGER_PRIORITY=7` in `docker-compose.yml`) | NOTICE (5, `TINE20_LOGGER_PRIORITY=5` in `compose/build.yml`) |
 | Apps installed (licensed) | 30 (incl. `ExampleApplication`) | 29 |
-| License | `TINE20_LICENSE_PATH` in `docker-compose.yml` + `tests` mount | `TINE20_LICENSE_PATH` + single-file mount in `compose/build.yml` |
+| License | `TINE20_LICENSE_PATH` in `docker-compose.yml` + `tests` mount in `compose/src-volumes.yml` | the same `TINE20_LICENSE_PATH` + single-file mount in `compose/build.yml` |
 
 The built image **does contain the app code** (the `built` Dockerfile target copies
 `/usr/share/tine20` from the `build` stage: compiled JS, RELEASE mode, `composer --no-dev`,
@@ -42,7 +46,7 @@ DB setup and stores the license.
   `tineUninstall`, `setupCli`, `tineCli`, `mailstackInit`, ...).
 - `cli/Commands/Src/BuildCommand.php` — `src:build` (builds the prod image).
 - `docker-compose.yml` — base services (traefik, db, cache, web). The dev `web` env sets
-  `TINE20_LICENSE_PATH`, `TINE20_LOGGER_PRIORITY=7`, and mounts `./tine20/tests:/usr/share/tests/:ro`.
+  `TINE20_LICENSE_PATH`, `TINE20_LOGGER_PRIORITY=7`; the source and `tests` mounts are in `compose/src-volumes.yml`.
 - `compose/*.yml` — optional add-on services, merged in the order of `composeFiles` of the profile. `compose/build.yml`
   is the prod-sim override of the `web` service. `compose/lessLogs.yml` lowers the dev log level
   to NOTICE (5).
@@ -137,8 +141,8 @@ Back to dev: `./console docker:up --profile default`.
 The `tine:install` output differs drastically (dev ~46k lines, prod-sim ~40 lines) — this is
 **log level, not different behavior**:
 - Dev: `TINE20_LOGGER_PRIORITY=7` (DEBUG) in `docker-compose.yml` → every DEBUG/INFO line prints.
-- Prod-sim: `compose/build.yml`'s `environment: !override` drops that var, so the gomplate
-  template default of `5` (NOTICE) applies → only WARN/NOTICE lines survive.
+- Prod-sim: `compose/build.yml` sets `TINE20_LOGGER_PRIORITY=5`
+  (NOTICE) → only WARN/NOTICE lines survive.
 - The WARN/NOTICE lines in the prod-sim output are benign: `No valid email address`
   (Tinebase_EmailUser::checkAllowedDomain), `Custom field already exists: matrix_id`,
   `Import exception: Der Name muss eindeutig sein.` During `tine:reinstall` the uninstall phase
@@ -150,9 +154,9 @@ The `tine:install` output differs drastically (dev ~46k lines, prod-sim ~40 line
   prod-sim does not.
 
 ## Gotchas
-- `compose/build.yml` uses `!override` (compose ≥ 2.24.4) to fully replace the `web` env/volumes.
-  Any base `web` setting you need in prod-sim must be re-added there (license env + mount are
-  already re-added). Other compose files (mailstack/spam/clamav) use plain lists and merge on top.
+- `compose/build.yml` merges on top of the base `web` service (no `!override`): env variables and mounts of
+  `docker-compose.yml` stay active in prod-sim unless `build.yml` sets them again. Don't combine it with
+  `compose/src-volumes.yml` (the dev source mounts).
 - The built image has **no xdebug** — never add `"xdebug"` to the `composeFiles` of a prod-sim profile
   (would break PHP-FPM startup).
 - The built image contains the app code but not the DB install — `tine:install` is required after
