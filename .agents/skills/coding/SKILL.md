@@ -8,7 +8,7 @@ description: >-
 license: AGPL-3.0
 metadata:
   author: Cornelius Weiss with Claude Code
-  version: "1.6"
+  version: "1.7"
 ---
 
 # Coding in the tine-dev AI coding setup
@@ -18,6 +18,10 @@ The client has no docker access and no git credentials. The stack and git remote
 `mergerequests` for working on merge requests. The checkout is `/workspace/tine20`; its `.git/config` and hooks
 are read-only: run git with `-c safe.directory=*` if needed, `checkout --no-track`, no `git submodule update`
 (`change_branch` does it).
+
+`origin` in the commands of these skills stands for the remote devctl `fetch` uses. The user can set another one
+(`DEVCTL_GIT_REMOTE` in `.env` of tine-dev): if `git branch -r` lists the fetched branches under another name (e.g.
+`devctl/<branch>`), use that one everywhere - `origin/<branch>` is not updated by `fetch` then.
 
 Compose commands the user runs on the host (e.g. recreating a service after a token change): always as
 `eval "$(./console docker:composestring) <args>"` in tine-dev (e.g. `... up -d gitlab-mcp devctl`), never as plain
@@ -96,7 +100,8 @@ the checked out branch: if it doesn't have them yet, read them from the newest b
 
 1. Determine the target branch (skill `contributing`), switch to it (above).
 2. Create an own branch on top of it: `git checkout --no-track -b pu/<you>/<topic> <target branch>`.
-3. Reproduce, find the cause, fix, verify - see the sections below. A new library (composer, npm, ...): only with a
+3. Reproduce, and turn it into a failing test before changing the code (skill `contributing`, "Test first"); then find
+   the cause, fix, verify - see the sections below. A new library (composer, npm, ...): only with a
    permissive license or LGPL, see "New libraries" below.
 4. Tests: PHPUnit via `tine_console` `test`, e2e via `exec` in `e2etests` (skills `phpunit`, `e2etests` of the tine
    repo) - targeted, see skill `contributing`, "Which tests to run".
