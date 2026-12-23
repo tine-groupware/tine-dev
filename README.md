@@ -761,6 +761,10 @@ Updateing the certificate requries updateing the dns. This can be done using nsu
         - traefik.http.routers.broadcasthub.tls=true
         - traefik.http.services.broadcasthub.loadbalancer.server.port=80
     ```
+* a service that is also on networks traefik isn't on (e.g. `devctl-net`) needs the label
+  `traefik.docker.network=tine20_external_network` (the network traefik reaches it on): otherwise traefik picks one of
+  the networks of the container at random, and the route fails whenever it picked one traefik can't reach (example:
+  `compose/aicoding-opencode.yml`)
 * if a service needs to be accessable under its domain, you can use links. Example: make tine accessable to the broadcasthub throug the revers proxy as `tine.local.tine-dev.de`. Docker will add an /etc/hosts `tine.local.tine-dev.de <traefik internal ip>` in the broadcasthub continer:
     ```
     # this is a override file to add a broadcasthub container
@@ -965,9 +969,8 @@ TAIGA_INBOX_STATUS=New                                # status of user stories t
 # like 2.1.352; empty: the version of the image (see "claude-code")
 # CLAUDE_CODE_VERSION=latest
 
-# opencode server (aicoding-opencode): fixed password for the browser login (username "opencode")
-# and `opencode --server` in the container; without it a random one is generated and printed
-# to the container log on every start (docker logs opencode)
+# opencode server (aicoding-opencode, required there): password of the login of the web UI (username "opencode")
+# and of `opencode --server` in the container; fixed, so the browser can keep the login
 OPENCODE_PASSWORD=...            # e.g. openssl rand -hex 32
 
 ~~~
@@ -1296,18 +1299,19 @@ exposed via traefik.
    (or export them in your shell before `./console docker:up`).
    Alternatively adjust `configs/opencode/config/opencode.json` for your own LLM provider
 2. Add `"aicoding", "aicoding-opencode"` to `composeFiles` of your profile (`pullup.yml`, e.g. a copy of `ai`) and run `./console docker:up`.
-3. Open https://opencode.local.tine-dev.de/
+3. Open https://opencode.local.tine-dev.de/ - not the container IP (`http://172.x.x.x:4096`): it changes with every
+   recreation of the container, so the browser can't keep the login for it
    - OR run in shell:
    ~~~
    docker exec -it -u node opencode bash
    # attach to the server of the container (same sessions as the browser), not to a new background service
    opencode --server http://localhost:4096 /tine20
    ~~~
-4. The server is protected by a password (browser: Basic auth dialog, username `opencode`). Set a
-   fixed `OPENCODE_PASSWORD` in `.env` (see "Settings and tokens") - otherwise a random one is
-   generated and printed to the container log (`docker logs opencode`) on every start. In the
-   container, `opencode --server http://localhost:4096` picks it up from the environment
-   automatically.
+4. The server is protected by a password: `OPENCODE_PASSWORD` in `.env` (see "Settings and tokens"), required -
+   compose stops with a message without it (opencode would generate a new random one on every start). The web UI asks
+   for it in its login form (the API takes it as Basic auth, username `opencode`): let the browser save it for
+   https://opencode.local.tine-dev.de/. In the container, `opencode --server http://localhost:4096` picks it up from
+   the environment automatically.
 5. [browser] add project "tine20" via "+" button and adding the dir "/tine20"
    (your Tine checkout, writable). Of tine-dev opencode only sees, read-only, the skills (`/tine-dev/.agents/skills`)
    and the files of the memory (7., 8.); to let it read or work on all of tine-dev, see "Working on tine-dev with a
