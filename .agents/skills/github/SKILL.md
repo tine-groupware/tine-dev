@@ -6,11 +6,11 @@ description: >-
   create or update GitHub issues, comment on them, read, review or merge pull requests, read, create, answer or close
   GitHub discussions (labels, pinned ones), read or change a release description, or create / update (draft)
   security advisories / GHSA. Triage of new issues / PRs / discussions: skill `community`. Release day: skill
-  `release`.
+  `release`. New podcast episode: skill `podcast`.
 license: AGPL-3.0
 metadata:
   author: tine-dev with Claude Code
-  version: "1.2"
+  version: "1.3"
 ---
 
 # GitHub

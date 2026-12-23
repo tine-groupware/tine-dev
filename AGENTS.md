@@ -34,7 +34,7 @@ names or customer data in skills, docs, compose files or code.
 
 All skills of this repo live in one place: **`.agents/skills/<name>/SKILL.md`** (the layout of the tine repo too).
 
-- Skills of the AI coding setup: board, browser, coding, community, github, mergerequests, release,
+- Skills of the AI coding setup: board, browser, coding, community, github, mergerequests, podcast, release,
   security-advisories, taiga - working on tine in the clients with the devctl / gitlab-mcp / githubctl /
   taigactl.
 - `tine-dev-env`: working on this repo itself (stack, `./console`, images).

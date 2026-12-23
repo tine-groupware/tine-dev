@@ -1083,6 +1083,12 @@ advisories. Then it creates the discussion and sets the release as patched versi
 publish them and pin the new / unpin the previous discussion in the web UI. At last it writes Summary, Security Issues (all
 published advisories of the release, with credits) and Discussion above the generated changelog of the release.
 
+*Podcast:* give the client the link to a new episode, e.g. `publish the podcast
+https://www.tine-groupware.de/podcast/05-datenschutz-in-tine/`: the skill `podcast` translates the text of the page into
+English (the discussion has both, English and German; the client may ask you to paste the German text), chooses the
+labels (`podcast` and the ones fitting the topic), shows the draft and creates the discussion (category Announcements)
+after your OK. Then it reminds you to pin the new episode and unpin the previous one in the web UI.
+
 *Errors:* `GITHUB_TOKEN is not set` / HTTP 401 → token missing or expired (step 1, 4). HTTP 403 / 404 → the token
 lacks a permission (releases: Contents), or (advisories) your account lacks the role. `docker logs githubctl` shows
 the requests.
