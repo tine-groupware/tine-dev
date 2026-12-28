@@ -10,7 +10,7 @@ description: >-
 license: AGPL-3.0
 metadata:
   author: tine-dev with Claude Code
-  version: "1.1"
+  version: "1.2"
 ---
 
 # Release day
@@ -22,11 +22,14 @@ discussions in the GitHub web UI - githubctl can't (advisories are draft-only, p
 Tools: MCP server `github` (skill `github`): `get_release`, `update_release`, `list_discussions`,
 `get_discussion`, `list_pinned_discussions`, `create_discussion`, `list_security_advisories`,
 `get_security_advisory`, `update_security_advisory`. git (read only) in the tine checkout `/workspace/tine20`;
-devctl `fetch` (whole remote) if a tag is missing.
+devctl `fetch` (whole remote) if a tag is missing. Repo skill `changelog` (tine repo) for the summary (step 1.2).
 
 ## Input
 
 - **Version** of the release, e.g. `2026.11.2` (`<major>.<n>`, major line `2026.11`). Ask if not given.
+- **Reference version**: the plain release tag (`YYYY.MM.N` only) directly before the version in its line, e.g.
+  `2026.11.1` for `2026.11.2`: `git tag -l '2026.11.*' | grep -E '^[0-9]{4}\.[0-9]{2}\.[0-9]+$' | sort -V`. The first
+  release of a line has none: ask the user.
 - **Same-day releases** (e.g. the LTS release `2025.11.20` next to `2026.11.2`): plain release tags (`YYYY.MM.N`
   only - ignore tags with any suffix) created on the same day as the version:
   `git for-each-ref --sort=-creatordate --format='%(refname:short) %(creatordate:short)' refs/tags` - confirm them
@@ -41,16 +44,24 @@ devctl `fetch` (whole remote) if a tag is missing.
    `### Tweaks`, lines like `[<hash>](<commit url>) fix(Calendar): ...`) and above it a head (usually
    `# Releasenotes`, sometimes a PDF line or other sections the user added). Read the rest with `body_offset` =
    `next_body_offset` while it is not null. No `# Changelog` line → ask the user how to proceed.
-2. **Summary:** pick the 3-8 most important changes for users from Features / Bugfixes / Tweaks (all features if
-   there are few; fixes users notice: mail, calendar, sync, login, data loss, performance). Leave out CI, tests,
-   e2e tests, refactoring, translations, dependency bumps. One short bullet each, user-facing wording, no commit
-   hashes, scope in plain words (e.g. "Calendar: ..."). Don't describe security fixes - they are in Security
-   Issues. Fallback without a changelog: `git log --no-merges --format=%s <previous plain tag of the line>..<version>`.
-   The notes of step 1.3 for users are always in it.
+2. **Summary:** from the repo skill `changelog` - read `/workspace/tine20/.agents/skills/changelog/SKILL.md`; if the
+   checked out branch doesn't have it: `git show origin/main:.agents/skills/changelog/SKILL.md`. Follow it in
+   `/workspace/tine20` with the version and the reference version (no extra confirmation, step 2 shows the range).
+   It writes `/workspace/gitlab-files/changelog-<version>.md`: the changelog of `scripts/git/changelog.sh` and a
+   summary of the most important features and bugfixes. What to pick and how to word it is defined there, here only
+   what differs for the public release:
+   - The 3-8 most important bullets of both lists, features first, as one flat list (`<App>: ...`, one short line
+     each).
+   - No security fixes, not even hinted at (the summary of the skill `changelog` has them) - they are in Security
+     Issues.
+   - The notes of step 1.3 for users are always in it.
+
+   The file is only the source of the summary: it is not published, and the generated `# Changelog` of the release
+   stays as the CI wrote it.
 3. **Notes of the commits:** developers mark what belongs into the release notes with `@releasenotes` in the commit
    message (repo skill `contributing`, "Commit": config changes, own templates to adapt, PHP versions, ...). The
    changelog shows only the subjects, so read the commits:
-   `git log --no-merges --grep='@releasenotes' --format='%h %s%n%b%n--' <previous plain tag of the line>..<version>`
+   `git log --no-merges --grep='@releasenotes' --format='%h %s%n%b%n--' <reference version>..<version>`
    (devctl `fetch` if a tag is missing). A note is the text after `@releasenotes` (`:` optional) up to an empty
    line, the next `@` marker (`@usermanual`, another `@releasenotes`) or the trailers (`Co-Authored-By:`, ...); a
    bare `@releasenotes` means the subject. Each note goes into the release head:
@@ -97,8 +108,8 @@ In one message:
   credits | notes (internal URLs, odd range). Ask which of them go out with this release (all or a selection);
   only these get patched versions.
 - **Release description:** the new head (the text above `# Changelog`), see "Release head" below, with the
-  Security Issues of the advisories expected to be published and a placeholder for the discussion link. Say that
-  the generated changelog stays unchanged.
+  Security Issues of the advisories expected to be published and a placeholder for the discussion link. Name the
+  range of the summary (`<reference version>..<version>`) and say that the generated changelog stays unchanged.
 - **Notes of the commits** (step 1.3): commit (hash, subject), note, and where it went (Summary / Upgrade Notes) -
   also the notes of the same-day releases, and "none" if there are none.
 
