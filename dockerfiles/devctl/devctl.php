@@ -195,7 +195,7 @@ function tools(): array
             'name' => 'fetch',
             'description' => 'Fetch from the remote of the tine repo (DEVCTL_GIT_REMOTE, default origin) into the '
                 . 'remote-tracking branches: one branch (any, e.g. the source branch of a merge request, then '
-                . 'available as origin/<branch>) or the whole remote.',
+                . 'available as <remote>/<branch>) or the whole remote.',
             'inputSchema' => [
                 'type' => 'object',
                 'properties' => [
