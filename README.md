@@ -1080,8 +1080,9 @@ reporter (credits + collaborator), shows the plan, creates the drafts and lists 
 untouched - delete them yourself when the drafts are fine.
 
 *Release day:* after the CI has created the GitHub release, ask e.g. `release day for 2026.11.2`: the skill `release`
-drafts the summary of the most important features and fixes and the announcement discussion (category
-Announcements, label `release`), lists the draft advisories, shows all of it and waits for your OK and your choice of
+drafts the summary of the most important features and fixes (with the skill `changelog` of the tine repo) and the
+announcement discussion (category Announcements, label `release`), lists the draft advisories, shows all of it and waits
+for your OK and your choice of
 advisories. Then it creates the discussion and sets the release as patched version of the chosen advisories; you
 publish them and pin the new / unpin the previous discussion in the web UI. At last it writes Summary, Security Issues (all
 published advisories of the release, with credits) and Discussion above the generated changelog of the release.
