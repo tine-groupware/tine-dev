@@ -22,6 +22,9 @@ services:
         if [ "$$lock" != "$$(cat node_modules/.lock-hash 2>/dev/null)" ]; then
           npm ci --no-audit --no-fund && echo "$$lock" > node_modules/.lock-hash
         fi
+        # Chrome of the installed puppeteer, if the image has another version (no download if it is there already)
+        npx --no-install puppeteer browsers install chrome \
+          || echo "WARNING: Chrome could not be installed, the monitor tests will fail"
         exec node src/monitor/server.mjs
     user: "1000:1000"
     stop_grace_period: 1s
