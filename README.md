@@ -652,11 +652,11 @@ Make sure to always fetch the latest production docker image for the tine broadc
 
 
 ## Configure
-There is a setup task in the tine repository for adding an `auth_token` record: `setup.php --add_auth_token --`.
-`tine:install` runs it with the token `longlongtoken` for tine20admin if the broadcasthub is active. The setup task
-was removed in 2026.11, there no token is created.
+Websocket clients need an `auth_token` record in the tine database. `tine:install` creates it with the token
+`longlongtoken` for tine20admin (valid for one year) if the broadcasthub is active, on all branches.
 
-Formerly this record had to be inserted manually via [phpMyAdmin](#open-tine20-in-browser) in order to connect with a websocket client to the tine Broadcasthub websocket server:
+To add it by hand, e.g. to an existing dataset, use [phpMyAdmin](#open-tine20-in-browser) (replace `tine20_` by the
+table prefix of the dataset, see `./console data:list`):
 
     INSERT INTO tine20_auth_token (id, auth_token, account_id, valid_until, channels) VALUES ('longlongid', 'longlongtoken', (select id from tine20_accounts where login_name = "tine20admin"), ADDDATE(NOW(), INTERVAL 1 YEAR), '["broadcasthub"]');
 

@@ -77,23 +77,35 @@ class TineCommand extends DockerCommand
         }
 
         if ($this->active('broadcasthub') || $this->active('broadcasthub-dev')) {
-            // Key authTokenChanels needs to be set in config,
-            // table tine20_auth_token will be created:
-            //    'authTokenChanels' => [
-            //        'records' => [
-            //            'name' => 'broadcasthub'
-            //        ],
-            //    ],
-            // setup.php --add_auth_token was removed in 2026.11 (tine 619039c7f29), only call it where it exists
-            exec($this->getComposeString() . ' exec --user tine20 -T web sh -c "cd tine20 && php setup.php --help" 2>/dev/null', $help);
-            if (str_contains(implode("\n", $help), '--add_auth_token')) {
-                passthru($this->getComposeString() . ' exec --user tine20 -T web sh -c "cd tine20 && php setup.php --add_auth_token -- user=tine20admin id=longlongid auth_token=longlongtoken valid_until=' . date('Y-m-d', strtotime('+1 year', time())) . ' channels=broadcasthub"', $result_code);
-            } else {
-                $io->info('broadcasthub: setup.php of this branch has no --add_auth_token, no auth token "longlongtoken" created (see README "Add tine Broadcasthub")');
-            }
+            $this->addBroadcasthubToken($io);
         }
 
         return $result_code;
+    }
+
+    /**
+     * auth token "longlongtoken" of tine20admin for websocket clients of the broadcasthub. Written directly to the db:
+     * tine has no command for it since setup.php --add_auth_token was removed (tine 619039c7f29).
+     * tine checks the token for the channel "broadcasthub", see Tinebase.checkAuthToken
+     */
+    protected function addBroadcasthubToken(ConsoleStyle $io): void
+    {
+        $prefix = $this->_getTablePrefix();
+        if (!self::validPrefix($prefix)) {
+            $io->error("invalid table prefix '$prefix'");
+            return;
+        }
+        // REPLACE: the token exists already if single modules are installed later
+        $result = $this->dbQuery("REPLACE INTO `{$prefix}auth_token` (id, auth_token, account_id, valid_until, channels)"
+            . " SELECT 'longlongid', 'longlongtoken', id, ADDDATE(NOW(), INTERVAL 1 YEAR), '[\"broadcasthub\"]'"
+            . " FROM `{$prefix}accounts` WHERE login_name = 'tine20admin'; SELECT ROW_COUNT();");
+        if ($result === null) {
+            $io->warning("broadcasthub: could not create the auth token: {$this->dbError}");
+        } elseif ((int)($result[0][0] ?? 0) < 1) {
+            $io->warning('broadcasthub: no auth token created, there is no user tine20admin');
+        } else {
+            $io->info('broadcasthub: auth token "longlongtoken" created for tine20admin');
+        }
     }
 
     public function tineUninstall($io, ?array $inputOptions) {
