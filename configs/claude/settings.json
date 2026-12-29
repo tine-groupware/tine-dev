@@ -9,7 +9,6 @@
       "Read(./secrets/**)",
       "Read(./tine20/scripts/sql/**)",
       "Read(./tine20/tests/tine20/Felamimail/files/**)",
-      "Read(./tine20/tine20/IFU/**)",
       "Read(./tine20/tine20/Metaways/**)",
       "Bash(curl *)"
     ],
