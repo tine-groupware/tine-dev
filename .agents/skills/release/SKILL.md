@@ -10,7 +10,7 @@ description: >-
 license: AGPL-3.0
 metadata:
   author: tine-dev with Claude Code
-  version: "1.2"
+  version: "1.3"
 ---
 
 # Release day
@@ -36,6 +36,14 @@ devctl `fetch` (whole remote) if a tag is missing. Repo skill `changelog` (tine 
   with the user. They only matter for patched versions and the announcement text.
 - **Codename** of each major line (e.g. `Mats`, `Liva`): from the titles of earlier release discussions
   (`list_discussions`, category `announcements`, titles like `New release: "<codename>" <version>`). Ask if none.
+
+## Before the tag: the What's new texts
+
+The rest of this skill runs after the CI created the release. The "What's new" texts (tine shows them to the users after
+an update, files `tine20/Tinebase/changelog/<version>.<language>.md`) must be in the repository **before** the tag is
+set. So when the user prepares a release and its tag doesn't exist yet: write them with the repo skill `changelog`,
+section "What's new texts" (where to read it: step 1.2). Only for branches that have the directory. The user merges
+them and sets the tag, then continue with step 1.
 
 ## 1. Collect (read only)
 
@@ -70,6 +78,11 @@ devctl `fetch` (whole remote) if a tag is missing. Repo skill `changelog` (tine 
    - otherwise (a change for users): a bullet of the Summary, also if it wouldn't be among the most important
    Same-day releases: collect their notes too (their own range) and show them in step 2 - the user decides whether
    they go into this release head (such a release often has no GitHub release).
+   **What's new texts:** does the tag have the directory (`git ls-tree -d <version> tine20/Tinebase/changelog`)? Then
+   check for the texts: `git ls-tree --name-only <version> tine20/Tinebase/changelog/` lists `<version>.en.md` and
+   `<version>.de.md`. If one is missing, say so in step 2: users see no changes after this update (or the English
+   text), and it can't be added to this release any more. If they exist, use them as a source of the Summary, so both
+   name the same changes.
 4. **Draft advisories:** `list_security_advisories` `state: draft`, `per_page: 100`, then
    `get_security_advisory` for each (summary, severity, `vulnerabilities`, credits). The user decides which of them
    go out with this release (step 2) - no checks of fixes or commits here, the user publishes them.
